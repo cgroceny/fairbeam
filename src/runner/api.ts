@@ -542,6 +542,8 @@ export class ApiError extends Error {
  * the run store looks at /api/health again, so "Server online" does not go stale. */
 let failureHook: (() => void) | null = null;
 export function onApiFailure(hook: () => void) { failureHook = hook; }
+let aliveHook: (() => void) | null = null;
+export function onApiAlive(hook: () => void) { aliveHook = hook; }
 
 async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let r: Response;
@@ -567,6 +569,7 @@ async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unkn
     if (path !== "/health" && (!r.ok || r.status >= 500)) failureHook?.();
     throw new ApiError(r.ok ? t("api.badResponse") : t("common.serverUnreachable"), r.ok ? r.status : 0);
   }
+  if (path !== "/health" && r.status > 0 && r.status < 500 && text) aliveHook?.();
   if (!r.ok) {
     const d = (data ?? {}) as { error?: string; fields?: Record<string, string> };
     if (path !== "/health" && r.status >= 500) failureHook?.();
