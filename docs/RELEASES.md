@@ -209,6 +209,19 @@ editing them, or the prefill stops working.
 One entry per release, newest first. The installers are on the
 [release page](https://github.com/ismailakdag/fairbeam-releases/releases) of each version.
 
+### 0.9.0, 2026-11-30
+
+- Export and import Solids JSON packages (`fairbeam.solids/1`) with parameter and custom material
+  deltas; expand or resize configuration dialogs and scale side panels and docks on QHD/4K screens;
+  rotate the 3D camera in 90° quarter turns.
+- Add folded dipole, quarter-wave ground-plane and 3-element Yagi starting drafts to the offline
+  antenna calculator, plus `render_design` and `estimate_run` tools and version reporting in
+  `fairbeam mcp`.
+- Stream live intra-evaluation solver progress in the optimizer, plot saved FDTD field-energy decay
+  in completed run Summaries, isolate failed sweep points so remaining runs finish, and recover an
+  exited managed desktop run server in place.
+- See the [full 0.9.0 release notes](release-notes/0.9.0.md).
+
 ### 0.8.6, 2026-11-07
 
 - Pick the length and frequency units shown and typed (saved per design; Settings holds the
