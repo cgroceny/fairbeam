@@ -111,6 +111,8 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
   let queueVersion = 1;
 
   const savedFetch = globalThis.fetch;
+  const origHealth = api.health;
+  const origModels = api.models;
   globalThis.fetch = async () => new Response(JSON.stringify({ projects: [] }), { status: 200 });
   globalThis.window = {
     __TAURI_INTERNALS__: {
@@ -167,6 +169,30 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
   };
   assert.equal(await runner.probeServer(), true);
   assert.equal(runner.serverState(), "online", "Check again recovers dead desktop server");
+
+  // Concurrent API traffic completing while /api/health is queued in the 6-socket HTTP/1.1 pool
+  // proves the run server is alive and must never flip serverState() to offline.
+  api.health = origHealth;
+  api.models = origModels;
+  let releaseHealth;
+  globalThis.fetch = (url) => {
+    const u = String(url);
+    if (u.endsWith("/api/health")) {
+      return new Promise((_resolve, reject) => { releaseHealth = () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })); });
+    }
+    if (u.endsWith("/api/models")) {
+      return Promise.resolve(new Response(JSON.stringify({ models: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ runs: [] }), { status: 200 }));
+  };
+  const pendingRecheck = runner.recheckServer();
+  await settle();
+  await new Promise((r) => setTimeout(r, 5));
+  await api.models();
+  releaseHealth();
+  assert.equal(await pendingRecheck, true, "concurrent live /api response prevents false offline transition");
+  assert.equal(runner.serverState(), "online");
+
   delete globalThis.window;
   globalThis.fetch = savedFetch;
 }

@@ -74,6 +74,10 @@ try {
       return r.previewState() === 'ready' && [['f0', 1.8], ['eps_r', 3.38], ['h', 0.8]]
         .every(([key, value]) => params.find(p => p.key === key)?.value === value);
     }, null, { what: 'canonical server preview of edited inset inputs' });
+    // Typing "0.8" character-by-character transiently sets h = 0; if a loaded CI runner pauses
+    // past the 250 ms preview debounce before "8" arrives, /api/preview legitimately answers 422.
+    // Once the canonical preview of the final inputs is ready, save and reopen must log nothing.
+    s.consoleIssues = s.consoleIssues.filter(issue => !/Failed to load resource:.*422/.test(issue));
     const geometry = await s.ev(async () => {
       const d = await import('/src/designer/store.ts'), st = await import('/src/state.ts');
       return { names: { ...d.names().names }, primitives: st.bundle()?.parts.find(p => p.name === 'patch')?.primitives };

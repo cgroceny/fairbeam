@@ -10,7 +10,7 @@ import type { Design } from "../designer/types";
 import { appMode } from "../workspace";
 import type { Check as DesignCheck } from "../designer/checks";
 import { projectUrl, publicUrl } from "../env";
-import { api, ApiError, isTerminal, onApiFailure, type EndpointContact, type Health, type Job, type JobEvent, type ModelEntry, type ParamSpec, type ParamValue, type ProgressEvent, type RunInfo, type RunStats } from "./api";
+import { api, ApiError, isTerminal, onApiAlive, onApiFailure, type EndpointContact, type Health, type Job, type JobEvent, type ModelEntry, type ParamSpec, type ParamValue, type ProgressEvent, type RunInfo, type RunStats } from "./api";
 import { loadHostRates } from "../lib/hostRates";
 import { PreviewIdentity } from "./previewIdentity";
 import { AUTO_THREADS, chooseRunThreads, readGeneralSettings, RUN_THREADS_AUTO, RUN_THREADS_KEY } from "../lib/generalSettings";
@@ -113,8 +113,9 @@ let probing: Promise<boolean> | null = null;
  * a viewer that never had one (the examples without a server) is not */
 let everOnline = false;
 let recoveringDesktop: Promise<{ ready: boolean; respawned: boolean }> | null = null;
+let lastApiAliveAt = 0;
 
-async function fetchHealthOnce(timeoutMs = 2500): Promise<Health> {
+async function fetchHealthOnce(timeoutMs = 10_000): Promise<Health> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -168,7 +169,7 @@ export function probeServer(): Promise<boolean> {
   probing = (async () => {
     let h: Health;
     try {
-      h = await fetchHealthOnce(2500);
+      h = await fetchHealthOnce(10_000);
     } catch {
       const recovered = await tryDesktopServerRecovery();
       if (!recovered.ready) {
@@ -176,7 +177,7 @@ export function probeServer(): Promise<boolean> {
         return false;
       }
       try {
-        h = await fetchHealthOnce(5000);
+        h = await fetchHealthOnce(10_000);
       } catch {
         markServerLost();
         return false;
@@ -197,20 +198,23 @@ let rechecking: Promise<boolean> | null = null;
 export function recheckServer(): Promise<boolean> {
   if (serverState() !== "online") return probeServer();
   if (rechecking) return rechecking;
+  const startedAt = Date.now();
   rechecking = (async () => {
     try {
-      const h = await fetchHealthOnce(2500);
+      const h = await fetchHealthOnce(10_000);
       noteHealth(h, true);
       return true;
     } catch {
+      if (lastApiAliveAt >= startedAt) return true;
       const recovered = await tryDesktopServerRecovery();
       if (recovered.ready) {
         try {
-          const h = await fetchHealthOnce(5000);
+          const h = await fetchHealthOnce(10_000);
           if (recovered.respawned) await applyOnlineHealth(h);
           else noteHealth(h, true);
           return true;
         } catch {
+          if (lastApiAliveAt >= startedAt) return true;
           /* fall through to markServerLost */
         }
       }
@@ -222,6 +226,9 @@ export function recheckServer(): Promise<boolean> {
   });
   return rechecking;
 }
+onApiAlive(() => {
+  lastApiAliveAt = Date.now();
+});
 // A request that failed like a dead server (a 5xx answer, or no answer) makes the store look again
 // while it still says "online": a proxy that answers 500 for a refused connection would otherwise
 // leave "Server online" on screen next to a failed preview. A failure that already turned the state
