@@ -27,6 +27,7 @@ import { locale, t } from "../i18n";
 import { createDesignActions } from "./DesignActions";
 import { hasUndatedProjects, projectLocation, visibleProjects, type ProjectSort } from "./projectList";
 import AntennaCalculator from './AntennaCalculator';
+import TransmissionLineCalculator from './TransmissionLineCalculator';
 
 const focusAfterRender = (id: string) => requestAnimationFrame(() => {
   document.getElementById(id)?.focus();
@@ -233,6 +234,7 @@ export default function Home() {
         </header>
         <Show when={!DEMO}><p class="home-quickstart">{t("home.quickStart")}</p></Show>
         <AntennaCalculator />
+        <TransmissionLineCalculator />
 
         <Show when={!DEMO} fallback={<p class="note">{t("home.demoNote")}</p>}>
           <Show when={online()} fallback={

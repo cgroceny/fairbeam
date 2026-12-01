@@ -14,6 +14,7 @@ processes within the normal `npm run check:designer` gate:
 node --experimental-strip-types scripts/check-geometry-cache.mjs
 node --experimental-strip-types scripts/check-results-tabs.mjs
 node --experimental-strip-types scripts/check-save-as.mjs
+node --experimental-strip-types scripts/check-transmission-line.mjs
 ```
 
 The geometry cache check compares cached output with a fresh cache after each edit and
@@ -34,6 +35,7 @@ node scripts/check-run-profile-dialog.mjs
 node scripts/check-shape-workflow.mjs
 node scripts/check-telemetry-ui.mjs
 node scripts/check-quit-activity-browser.mjs
+node --experimental-strip-types scripts/check-transmission-line-browser.mjs
 ```
 
 These harnesses start an isolated development server and run server, use temporary projects
@@ -47,6 +49,10 @@ controlled run-status response. It verifies running/queued work, Cancel, a run s
 during the unsaved-draft question, and an unavailable server in English and Turkish. It does
 not quit a native application or run a solver. macOS Dock Quit, logout cancellation and
 approved termination still need a built native application.
+
+The transmission-line checks cover model-reference arithmetic, synthesis endpoints and
+domain refusals, then English/Turkish Start-screen input, focus, error recovery and scrollable
+desktop/narrow layouts. They do not run an EM solver or qualify manufactured lines.
 
 Set `FAIRBEAM_SCREENSHOT_DIR` to save optional docs, telemetry and quit-activity screenshots. No fixed
 `/tmp` directory is required.
