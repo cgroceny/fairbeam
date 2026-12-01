@@ -171,11 +171,29 @@ The unsigned `.deb` configuration remains a separate developer/package-manager r
 not supply an AppImage updater artifact. Other Linux distributions are not qualified by the
 Ubuntu baseline alone.
 
-**Current readiness:** the native pack and a fresh managed runtime passed local Ubuntu 24.04.5
-WSL checks using `--openems-archive`. The Linux native-pack URL in `runtime/pins.json` is still
-unpublished. No public Linux AppImage, installed native desktop pass or signed-update pass is
-claimed. See [LINUX.md](LINUX.md#recorded-managed-runtime-check) for the exact source, pack hash
-and limits; complete the remaining checks before advertising a Linux download.
+**Current readiness:** the updated native pack passed fresh Ubuntu 24.04.5 WSL runtime installation
+through an owned loopback HTTP endpoint at source `05e544c2e0ec2d17afaed6777de7ae1501b45e5d`:
+8.537 s, one complete native-archive GET and unchanged pinned hashes. The app-only refresh took
+0.289 s without another archive GET. The Linux native-pack URL in `runtime/pins.json` remains
+unpublished; this is not a public download test.
+
+A local debug AppImage built from `c300ac0ca25186dc048a99525a70b3563527eede` in 70.208 s:
+92,592,632 bytes, SHA-256
+`6ed634beef3f753800dee7864eae44b45893131b1173532c1259fa0a24d76f8f`.
+Inspection of its actual extracted SquashFS matched all 280 resources with zero mismatches,
+including HF examples, `analytic.py` and the Linux installer. This build had updater artifacts
+disabled; it supplies no signing, installed GUI or update result. Of its 165 regular ELF files,
+163 matched 110 Debian packages; Fairbeam and `AppRun.wrapped` are the other two. Of those
+110 packages, 83 lack exact package/version entries in the solver pack inventory. Inspection
+of 41 typelibs and 37 schema files expanded the identified package manifest to 128 packages;
+101 distinct license text files were retained in an evidence-only snapshot. The snapshot is
+not integrated into the app. All 88 exact Debian source versions were subsequently retained
+and 289 source files rehashed. AppRun, the GTK hook and outer runtime identities are established;
+helper dependency sources/notices, generated-resource coverage and final rebundle verification
+remain incomplete. These are publication blockers.
+No public Linux AppImage is claimed. See
+[LINUX.md](LINUX.md#updated-runtime-and-local-appimage-evidence) for the measured evidence and
+limits; complete the remaining checks before advertising a Linux download.
 
 1. Build and review the native pack using [the Linux pack workflow](LINUX.md#building-the-native-pack).
    Retain its `openems-pack.json`, `sources.json`, `NOTICE.md`, license texts, matching source
@@ -183,7 +201,8 @@ and limits; complete the remaining checks before advertising a Linux download.
    CSXCAD `bd2c13339` and cp313 bindings; it does not include Windows/Mac native CPU patches.
    Publish the reviewed runtime archive and notices under a separate runtime tag with
    `--latest=false`. Download it independently and verify its SHA-256/size before treating the
-   corresponding Linux pin as deliverable. A local archive test is not a download test.
+   corresponding Linux pin as deliverable. Neither a local archive nor a loopback HTTP test
+   verifies public delivery.
 2. Merge the reviewed runtime/pin/configuration changes and version/notes through the normal PR
    process. Run the required source checks and retain their source provenance. Build the app
    only from the resulting clean `v<version>` tag on `main`, on the declared Linux baseline.
@@ -201,15 +220,24 @@ and limits; complete the remaining checks before advertising a Linux download.
    ```
 
    Do not echo the key or enable shell tracing. Record the actual AppImage filename, hash and
-   build dependencies. Inspect its bundled runtime resources and verify its `.sig` against the
-   public updater key in the tagged configuration.
+   build dependencies. Extract that artifact's SquashFS/AppDir, compare its runtime resources
+   with the tagged source, and verify its `.sig` against the public updater key in the tagged
+   configuration. Inventory the exact native desktop components in this AppDir, including
+   GTK, WebKit and GStreamer; retain their versions, hashes, license/NOTICE texts and matching
+   corresponding sources before publication. The separate managed solver pack inventory does
+   not cover them. `npm run check:licenses` verifies the recorded inventory; a pass currently
+   does not establish coverage of the AppImage's GTK/WebKit or other native desktop libraries.
+   Complete and review that artifact-specific inventory rather than treating the license gate
+   alone as publication clearance.
 3. On a real Ubuntu desktop, test the AppImage from a writable location, fresh managed-runtime
    download, viewer startup, native file dialogs, a bounded CPU smoke and cancel/quit cleanup.
    Test repair, app-only runtime refresh and a signed update between actual AppImage versions;
    verify that the workspace survives. WSL headless imports and offline publisher tests do not
    establish these desktop/update results. Keep a manual version-to-version update separate
    from a check of the global Latest feed.
-4. Review the publisher plan, then publish the qualified AppImage without promoting a new release:
+4. Once the artifact's native desktop notices/source retention and the desktop/update checks
+   are complete, review the publisher plan and publish the qualified AppImage without promoting
+   a new release:
 
    ```bash
    version="<version>"

@@ -3,21 +3,23 @@
 The source workflow below runs the CPU openEMS solver, Python server and viewer in a local
 browser. A separate desktop workflow now includes an AppImage release configuration and a
 managed Linux runtime. These additions are not yet a public Linux release: the pinned native
-pack URL is **unpublished**, and installed AppImage, graphical desktop and signed-update
-qualification remain outstanding.
+pack URL is **unpublished**. The AppImage's native desktop notices and corresponding-source
+retention are incomplete; installed AppImage, graphical desktop and signed-update qualification
+also remain outstanding.
 
 ## Native desktop readiness
 
 The source workflow below was tested on Debian 13 x86_64. An experimental Tauri `.deb` also passed
 build and package-content checks on Ubuntu 24.04 x86_64 CI on October 11, 2026 (evidence below).
-On December 2, 2026, a new native pack and a fresh managed runtime were also verified in an
-isolated Ubuntu 24.04.5 x86_64 WSL environment, using a local archive. These are distinct evidence
-sets; none establishes an installed Linux graphical desktop or live updater pass.
+On December 2, 2026, a new native pack and fresh managed runtime were verified in an isolated
+Ubuntu 24.04.5 x86_64 WSL environment, first from a local archive and later through an owned
+loopback HTTP endpoint. A coarse CPU run and a local debug AppImage build also passed. These
+are distinct evidence sets; none establishes an installed Linux graphical desktop or live updater pass.
 
 | Area | Implemented today | Missing for a Linux desktop release |
 | --- | --- | --- |
-| Tauri shell and package | Historical Ubuntu 24.04 `.deb` packaging checks passed. `tauri.linux.release.conf.json` now selects AppImage and updater artifacts. | Build and verify the actual AppImage, installation, startup, dialogs and other native desktop behavior. |
-| First-run runtime | Linux uv/openEMS pins, `setup-runtime-linux.sh`, relocatable cp313 wheels and fresh local-archive installation passed in Ubuntu WSL. | Publish and independently verify the native pack, then test the installed app's first-run download and repair. The current pin URL is not a working public delivery receipt. |
+| Tauri shell and package | Historical Ubuntu 24.04 `.deb` packaging checks and a local debug AppImage build passed. `tauri.linux.release.conf.json` selects AppImage and updater artifacts. | Complete exact native desktop notices/source retention; build a signed release AppImage and verify installation, startup, dialogs and other native desktop behavior. |
+| First-run runtime | Linux uv/openEMS pins, `setup-runtime-linux.sh`, relocatable cp313 wheels, fresh loopback HTTP installation and app-only refresh passed in Ubuntu WSL. | Publish and independently verify the native pack, then test the installed app's first-run download and repair. The current pin URL is not a working public delivery receipt. |
 | Updates | The publisher accepts `linux-x86_64=<file.AppImage>` and its adjacent `.sig`, preserving other platforms in the feed. | No Linux AppImage/signature is published; signature verification and an installed signed update with workspace preservation remain unrun. |
 | Optional sign-in | Guest mode is the default. | The opt-in accounts build uses Apple/Windows keyring backends; the Linux fallback is in-memory and does not persist sign-in ([ACCOUNTS.md](ACCOUNTS.md)). |
 
@@ -54,7 +56,10 @@ Remaining qualification, in order:
 1. Review the native pack's dependencies, license texts and corresponding sources; publish the
    reviewed bytes without changing Latest, then verify the download against the pin.
 2. Build the signed AppImage from a clean source tag on `main`, using its own dependency install.
-   The release flow is in [RELEASES.md](RELEASES.md#linux-appimage-publication).
+   Inventory the exact native desktop libraries it bundles, retain their license notices and
+   corresponding sources, and review coverage before publishing. The solver pack's inventory
+   does not cover the AppImage's GTK/WebKit/GStreamer dependencies. The release flow is in
+   [RELEASES.md](RELEASES.md#linux-appimage-publication).
 3. On a real Ubuntu desktop, verify a fresh install and runtime download, viewer startup, native
    file dialogs, a coarse CPU dipole run, cancel/quit process cleanup, and a signed update while
    confirming that the user's workspace survives. Keep the smoke run in a fresh temporary folder,
@@ -141,9 +146,9 @@ archive/receipt; use a new output directory for another candidate. These are nat
 `cp313-cp313-linux_x86_64` wheels, not a manylinux certification. System-package and toolchain
 versions remain part of the build inputs; these steps do not promise byte-identical archives.
 
-### Recorded managed-runtime check
+### Historical prototype managed-runtime check
 
-The December 2 local check used the development checkout based on Fairbeam
+The first December 2 local check used the development checkout based on Fairbeam
 `1073309dc653c842166a4e41a4157af3d9cd6a5b` plus these uncommitted Linux changes; it was not a
 tagged app build. Receipts and logs are retained under
 `E:/Fairbeam/previews/linux-desktop-20261202` on the Windows test machine.
@@ -169,10 +174,51 @@ image retained superseded Kerberos/SASL packages. Repacking produced a distinct 
 33,332,199 bytes, SHA-256
 `1d9437f1666f9049878286c00286b9ac3b308acbc27e3067f714e7d80890f9e5`, now named by the
 Linux pin. The openEMS/CSXCAD wheels are byte-identical; the native-library wheel changed.
-The earlier fresh-runtime result belongs to the original archive above. Fresh runtime and
-AppImage qualification of the updated archive remain required. Exact corresponding sources
-were retained for all 42 Ubuntu source packages and the three native Git revisions; a separate
-review rehashed 140 retained files and checked 91 archive references against their `.dsc` hashes.
+The earlier fresh-runtime result belongs to the original archive above. Exact corresponding
+sources were retained for all 42 Ubuntu source packages and the three native Git revisions; a
+separate review rehashed 140 retained files and checked 91 archive references against their
+`.dsc` hashes. This source review covers the solver pack, not AppImage desktop dependencies.
+
+### Updated runtime and local AppImage evidence
+
+The subsequent runtime check used source `05e544c2e0ec2d17afaed6777de7ae1501b45e5d` and the
+updated `1d9437f1…90f9e5` archive above. Only the staged native-pack URL changed to an owned
+loopback HTTP endpoint; pinned hashes stayed unchanged. The public pack URL remains unpublished.
+
+| Check | Recorded result |
+| --- | --- |
+| Fresh HTTP installation | 8.537 s; one complete native-archive GET; archive hash matched the pin |
+| Source-isolated imports | 100 native file hashes matched; 87 libraries loaded from the managed runtime; 92 installed application files matched the staged source |
+| App-only refresh | 0.289 s; no additional archive GET; native hashes unchanged, stale application file removed and workspace sentinel preserved |
+| Coarse CPU smoke | Two threads; 100,842 solver cells; 7,200 timesteps; 13.61 s solver time, 16.225 s wall time; `converged=true`, final energy bound at or below −30 dB |
+| Historical full Python suite | At `05e544c2`: 3,191 tests, one failure and one error. The Hallen rank defect and host-dependent Debian usrmerge mock were subsequently fixed. |
+| Focused follow-up | At `c300ac0ca25186dc048a99525a70b3563527eede`: 19 analytic tests and 18 pack-builder tests passed on each of Windows and Linux. |
+| Final full Python suites | At `c300ac0`: 3,193 tests, OK on both systems; Windows 27 skips / 332.386 s, Linux 65 skips / 209.462 s. |
+| Final Windows browser suite | At `c300ac0`: 366 steps, zero failures, 762 s; two explicit solver skips, no logged scenario retry. No additional visual sampling or native GUI claim. |
+| Local debug AppImage | Built from `c300ac0ca25186dc048a99525a70b3563527eede` in 70.208 s; updater artifacts disabled; no signing or publication |
+| AppImage resource inspection | Actual extracted SquashFS: all 280 resources matched, zero mismatches, including HF examples, `analytic.py` and the Linux installer |
+
+The coarse run is a runtime smoke check, not numerical validation. The debug AppImage build
+does not establish release signing, installed native GUI behavior or updates. Receipts include
+`updated-runtime-cohort-receipt.json`, `linux-smoke-receipt.json`, `linux-tests-receipt.json`,
+`focused-windows-receipt.json` and `appimage-debug-build-receipt.json` in the evidence directory above.
+
+The AppImage contains GTK, WebKit and GStreamer desktop libraries. Of 165 regular ELF files,
+163 matched 110 Debian packages; the other two are Fairbeam and `AppRun.wrapped`. Of those
+110 packages, 83 lack an exact package/version entry in the managed solver pack inventory.
+Inspection of 41 typelibs and 37 schema files added 18 packages, bringing the expanded manifest
+to 128 identified packages. An evidence-only snapshot retains 101 distinct license text files;
+it has not been integrated into the app. A follow-up retained all 88 exact Debian source versions,
+verified 201 archive references and independently rehashed 289 source files. Three superseded
+versions came from official Launchpad records; independent GPG verification is not claimed.
+The AppRun, generated GTK hook and outer runtime source identities were also established from
+primary assets and build logs. Those logs identify six static runtime dependencies, including
+mimalloc, which is missing from the upstream aggregate notice. Integrating these notices,
+retaining the helper dependencies' corresponding sources, covering generated resources and
+verifying a final rebuilt artifact remain publication blockers. The Rust dependency notices
+and solver-pack source review do not establish that coverage.
+[Linux release issue #8](https://github.com/ismailakdag/fairbeam-releases/issues/8) remains open
+until the release qualifications, including this inventory, are complete.
 
 ## Experimental desktop package build
 
@@ -248,8 +294,10 @@ openEMS, managed runtime installation or updates. Adding this gate is not itself
 installation result; retain a successful workflow run as evidence before claiming that result.
 
 The desktop Rust notices include the Linux x64 dependency graph; the workflow checks them before
-upload. System GTK/WebKit libraries and the external solver environment remain distribution/user
-managed. “Show in folder” opens the containing directory with `xdg-open` (the package depends on
+upload. This Debian package depends on distribution-managed GTK/WebKit libraries; the historical
+external solver environment is user-managed. The separate AppImage bundles native desktop
+libraries and requires its own exact notices/source inventory before publication. “Show in
+folder” opens the containing directory with `xdg-open` (the Debian package depends on
 `xdg-utils`); it does not select the file. Verify this on the target graphical desktop as part of
 manual testing. Source/path tests do not establish file-manager integration.
 
@@ -423,7 +471,8 @@ Direct imports and geometry export also passed. A full Python suite run with the
 limit completed 799 tests in 146.3 seconds: 778 passed, 20 skipped and one failed. The analytic
 dipole `DipoleTest.test_moment_method_reference` predicts a resonance near 2.53 GHz, outside the
 expected 2.42–2.47 GHz interval; its MoM matrix is numerically rank-deficient (99 of 100 at
-2.44 GHz). This analytic reference is a known open issue.
+2.44 GHz). This was unresolved at that historical revision. The later Hallen parity correction
+and its final Windows/Linux suites are recorded above; they do not retroactively change this run.
 
 The manual browser fixture and `npm run check:scenarios -- --skip-run` could not start a browser in
 this configuration, so no app browser assertions, graphical interaction or WebGL rendering pass is

@@ -3,22 +3,24 @@
 Aşağıdaki kaynak kod iş akışı CPU openEMS çözücüsünü, Python sunucusunu ve görüntüleyiciyi yerel
 tarayıcıda çalıştırır. Ayrı masaüstü iş akışı artık AppImage sürüm yapılandırmasını ve yönetilen
 Linux çalışma ortamını içerir. Bu eklemeler henüz herkese açık bir Linux sürümü değildir:
-sabitlenmiş yerel paket adresi **yayımlanmamıştır**; kurulu AppImage, grafik masaüstü ve imzalı
-güncelleme doğrulamaları tamamlanmamıştır.
+sabitlenmiş yerel paket adresi **yayımlanmamıştır**. AppImage'ın yerel masaüstü lisans bildirimleri
+ve karşılık gelen kaynakların saklanması eksiktir; kurulu AppImage, grafik masaüstü ve imzalı
+güncelleme doğrulamaları da tamamlanmamıştır.
 
 ## Yerel masaüstü desteğinin hazırlık durumu
 
 Aşağıdaki kaynak kod iş akışı Debian 13 x86_64 üzerinde test edilmiştir. Deneysel Tauri `.deb`
 paketi de 11 Ekim 2026'da Ubuntu 24.04 x86_64 CI üzerinde derleme ve paket içeriği denetimlerinden
 geçmiştir (kanıt aşağıdadır). 2 Aralık 2026'da yeni bir yerel paket ve sıfırdan kurulan yönetilen
-çalışma ortamı, yerel arşiv kullanılarak yalıtılmış Ubuntu 24.04.5 x86_64 WSL ortamında doğrulanmıştır.
-Bunlar ayrı kanıt kümeleridir; hiçbiri kurulu Linux grafik masaüstü veya canlı güncelleyici
-doğrulamasının geçtiğini göstermez.
+çalışma ortamı, yalıtılmış Ubuntu 24.04.5 x86_64 WSL ortamında önce yerel arşivle, sonra teste ait
+yerel HTTP uç noktasıyla doğrulanmıştır. Kaba CPU koşusu ve yerel debug AppImage derlemesi de
+geçmiştir. Bunlar ayrı kanıt kümeleridir; hiçbiri kurulu Linux grafik masaüstü veya canlı
+güncelleyici doğrulamasının geçtiğini göstermez.
 
 | Alan | Bugün uygulanan | Linux masaüstü sürümü için eksik olan |
 | --- | --- | --- |
-| Tauri kabuğu ve paketi | Önceki Ubuntu 24.04 `.deb` paketleme denetimleri geçti. `tauri.linux.release.conf.json` artık AppImage ve güncelleyici dosyalarını seçer. | Gerçek AppImage derlenmeli; kurulum, açılış, iletişim kutuları ve diğer yerel masaüstü davranışları doğrulanmalıdır. |
-| İlk açılış çalışma ortamı | Linux uv/openEMS sabitlemeleri, `setup-runtime-linux.sh`, taşınabilir cp313 wheel paketleri ve yerel arşivle sıfırdan kurulum Ubuntu WSL'de geçti. | Yerel paket yayımlanıp bağımsız olarak doğrulanmalı, ardından kurulu uygulamanın ilk açılış indirmesi ve onarımı test edilmelidir. Mevcut sabitlenmiş adres, çalışan bir herkese açık teslimin kanıtı değildir. |
+| Tauri kabuğu ve paketi | Önceki Ubuntu 24.04 `.deb` paketleme denetimleri ve yerel debug AppImage derlemesi geçti. `tauri.linux.release.conf.json`, AppImage ve güncelleyici dosyalarını seçer. | Yerel masaüstü bileşenlerinin tam lisans/kaynak dökümü tamamlanmalı; imzalı sürüm AppImage'ı derlenmeli ve kurulum, açılış, iletişim kutuları ile diğer yerel masaüstü davranışları doğrulanmalıdır. |
+| İlk açılış çalışma ortamı | Linux uv/openEMS sabitlemeleri, `setup-runtime-linux.sh`, taşınabilir cp313 wheel paketleri, yerel HTTP üzerinden sıfırdan kurulum ve yalnızca uygulama yenilemesi Ubuntu WSL'de geçti. | Yerel paket yayımlanıp bağımsız olarak doğrulanmalı, ardından kurulu uygulamanın ilk açılış indirmesi ve onarımı test edilmelidir. Mevcut sabitlenmiş adres, çalışan bir herkese açık teslimin kanıtı değildir. |
 | Güncellemeler | Yayıncı, `linux-x86_64=<file.AppImage>` ve yanındaki `.sig` dosyasını kabul eder; akıştaki diğer platformları korur. | Linux AppImage/imzası yayımlanmamıştır; imza doğrulaması ve çalışma klasörünü koruyan kurulu imzalı güncelleme çalıştırılmamıştır. |
 | İsteğe bağlı oturum açma | Misafir modu varsayılandır. | İsteğe bağlı hesaplar derlemesi Apple/Windows anahtarlık arka uçlarını kullanır; Linux'taki yedek çözüm bellektedir ve oturumu kalıcı olarak saklamaz ([ACCOUNTS.md](ACCOUNTS.md)). |
 
@@ -44,7 +46,10 @@ Kalan doğrulamalar, sırasıyla:
 1. Yerel paketin bağımlılıklarını, lisans metinlerini ve karşılık gelen kaynakları inceleyin;
    incelenmiş dosyaları Latest'i değiştirmeden yayımlayıp indirilen dosyayı sabitlemeyle karşılaştırın.
 2. İmzalı AppImage'ı, kendi bağımlılık kurulumu bulunan temiz bir `main` kaynak etiketinden derleyin.
-   Sürüm akışı [RELEASES.md](RELEASES.md#linux-appimage-publication) belgesindedir.
+   İçerdiği yerel masaüstü kütüphanelerinin tam dökümünü çıkarın, lisans bildirimlerini ve karşılık
+   gelen kaynakları saklayın; yayımdan önce kapsamı inceleyin. Çözücü paketinin envanteri,
+   AppImage'ın GTK/WebKit/GStreamer bağımlılıklarını kapsamaz. Sürüm akışı
+   [RELEASES.md](RELEASES.md#linux-appimage-publication) belgesindedir.
 3. Gerçek bir Ubuntu masaüstünde yeni kurulum ve çalışma ortamı indirmesini, görüntüleyici
    açılışını, yerel dosya iletişim kutularını, kaba CPU dipol çalıştırmasını, iptal/çıkış sırasında
    süreç temizliğini ve imzalı güncellemeyi doğrulayın; kullanıcının çalışma klasörünün korunduğunu
@@ -136,9 +141,9 @@ kaydının üzerine yazmayı reddeder; başka aday için yeni çıktı dizini ku
 araç zinciri sürümleri derleme girdilerinin parçasıdır; bu adımlar arşivlerin bayt düzeyinde aynı
 olacağını garanti etmez.
 
-### Kaydedilen yönetilen çalışma ortamı denetimi
+### İlk prototip çalışma ortamının tarihsel denetimi
 
-2 Aralık yerel denetimi, Fairbeam `1073309dc653c842166a4e41a4157af3d9cd6a5b` tabanlı geliştirme
+2 Aralık'taki ilk yerel denetim, Fairbeam `1073309dc653c842166a4e41a4157af3d9cd6a5b` tabanlı geliştirme
 kopyasını ve henüz commit edilmemiş bu Linux değişikliklerini kullandı; etiketlenmiş bir uygulama
 derlemesi değildi. Sonuç kayıtları ve günlükler Windows test bilgisayarında
 `E:/Fairbeam/previews/linux-desktop-20261202` altında saklanır.
@@ -163,10 +168,53 @@ Yayımdan önce paketlenen Ubuntu bağımlılıkları güncellendi: ilk WSL imaj
 paketleri vardı. Yeniden paketleme ayrı bir arşiv üretti: 33,332,199 bayt, SHA-256
 `1d9437f1666f9049878286c00286b9ac3b308acbc27e3067f714e7d80890f9e5`; Linux sabitlemesi artık bu
 arşivi gösterir. openEMS/CSXCAD wheel paketleri bayt düzeyinde aynıdır; yerel kütüphane wheel paketi
-değişmiştir. Önceki yeni çalışma ortamı sonucu yukarıdaki ilk arşive aittir. Güncellenmiş arşivin
-yeni çalışma ortamı ve AppImage doğrulaması hâlâ gereklidir. 42 Ubuntu kaynak paketinin ve üç
-yerel Git revizyonunun tam karşılık gelen kaynakları saklandı; ayrı inceleme saklanan 140 dosyanın
-özetini yeniden hesapladı ve 91 arşiv başvurusunu ilgili `.dsc` özetleriyle karşılaştırdı.
+değişmiştir. Önceki yeni çalışma ortamı sonucu yukarıdaki ilk arşive aittir. 42 Ubuntu kaynak
+paketinin ve üç yerel Git revizyonunun tam karşılık gelen kaynakları saklandı; ayrı inceleme
+saklanan 140 dosyanın özetini yeniden hesapladı ve 91 arşiv başvurusunu ilgili `.dsc` özetleriyle
+karşılaştırdı. Bu kaynak incelemesi çözücü paketini kapsar; AppImage masaüstü bağımlılıklarını kapsamaz.
+
+### Güncellenmiş çalışma ortamı ve yerel AppImage kanıtı
+
+Sonraki çalışma ortamı denetimi, `05e544c2e0ec2d17afaed6777de7ae1501b45e5d` kaynağını ve
+yukarıdaki güncellenmiş `1d9437f1…90f9e5` arşivini kullandı. Yalnızca test kopyasındaki yerel paket
+adresi, teste ait yerel HTTP uç noktasıyla değiştirildi; sabitlenmiş özetler değişmedi. Herkese
+açık paket adresi hâlâ yayımlanmamıştır.
+
+| Denetim | Kaydedilen sonuç |
+| --- | --- |
+| Sıfırdan HTTP kurulumu | 8.537 sn; yerel arşiv için tek ve tam GET isteği; arşiv özeti sabitlemeyle eşleşti |
+| Kaynaktan yalıtılmış içe aktarmalar | 100 yerel dosya özeti eşleşti; 87 kütüphane yönetilen çalışma ortamından yüklendi; kurulu 92 uygulama dosyası test kaynağıyla eşleşti |
+| Yalnızca uygulama yenilemesi | 0.289 sn; ek arşiv GET isteği yok; yerel dosya özetleri değişmedi, eski uygulama dosyası temizlendi ve çalışma klasöründeki deneme dosyası korundu |
+| Kaba CPU işlev testi | İki iş parçacığı; 100,842 çözücü hücresi; 7,200 zaman adımı; 13.61 sn çözücü süresi, 16.225 sn toplam süre; `converged=true`, son enerji sınırı −30 dB veya altında |
+| Tarihsel tam Python paketi | `05e544c2` üzerinde: 3,191 test, bir başarısızlık ve bir hata. Hallen rank hatası ve sisteme bağımlı Debian usrmerge taklidi sonradan düzeltildi. |
+| Odaklı takip testleri | `c300ac0ca25186dc048a99525a70b3563527eede` üzerinde: Windows ve Linux'un her birinde 19 analitik test ve 18 paketleyici testi geçti. |
+| Son tam Python testleri | `c300ac0` üzerinde: iki sistemde de 3,193 test, sonuç OK; Windows'ta 27 atlama / 332.386 sn, Linux'ta 65 atlama / 209.462 sn. |
+| Son Windows tarayıcı testleri | `c300ac0` üzerinde: 366 adım, sıfır başarısızlık, 762 sn; iki açık çözücü atlaması, günlüğe geçmiş senaryo tekrarı yok. Ek görsel inceleme veya yerel arayüz doğrulaması iddiası yok. |
+| Yerel debug AppImage | `c300ac0ca25186dc048a99525a70b3563527eede` kaynağından 70.208 sn içinde derlendi; güncelleyici dosyaları kapalı; imzalama veya yayım yok |
+| AppImage kaynak incelemesi | Gerçek dosyadan çıkarılan SquashFS içinde 280 kaynağın tamamı eşleşti; uyuşmazlık yok; HF örnekleri, `analytic.py` ve Linux yükleyicisi dahil |
+
+Kaba koşu, çalışma ortamının kısa işlev denetimidir; sayısal doğrulama değildir. Debug AppImage
+derlemesi, sürüm imzalamasını, kurulu yerel arayüz davranışını veya güncellemeleri doğrulamaz.
+Yukarıdaki kanıt dizininde `updated-runtime-cohort-receipt.json`, `linux-smoke-receipt.json`,
+`linux-tests-receipt.json`, `focused-windows-receipt.json` ve `appimage-debug-build-receipt.json`
+kayıtları bulunur.
+
+AppImage; GTK, WebKit ve GStreamer masaüstü kütüphanelerini içerir. 165 normal ELF dosyasından
+163'ü 110 Debian paketiyle eşleşti; diğer ikisi Fairbeam ve `AppRun.wrapped` dosyalarıdır. Bu
+110 paketten 83'ünün tam paket/sürüm girdisi yönetilen çözücü paketi envanterinde yok. 41 typelib
+ve 37 şema dosyasının incelenmesi 18 paket daha ekledi; genişletilmiş döküm toplam 128 paketi
+tanımlıyor. Yalnızca kanıt amacıyla saklanan kopyada 101 farklı lisans metni dosyası var; bu
+döküm uygulamaya henüz eklenmedi. Sonraki çalışmada 88 tam Debian kaynak sürümü saklandı,
+201 arşiv referansı doğrulandı ve 289 kaynak dosyasının hashleri ayrıca kontrol edildi. Üç eski
+sürüm resmî Launchpad kayıtlarından alındı; bağımsız GPG doğrulaması iddia edilmiyor.
+AppRun, üretilmiş GTK kancası ve dış çalışma ortamının kaynak kimlikleri de asıl dosyalar ve
+derleme günlükleriyle eşleştirildi. Günlükler, üst projenin toplu bildiriminde bulunmayan mimalloc
+dahil altı statik bağımlılığı tanımlıyor. Bildirimleri uygulamaya eklemek, yardımcı bağımlılıkların
+kaynaklarını saklamak, üretilmiş dosyaların kapsamını tamamlamak ve son derlemeyi doğrulamak
+hâlâ yayım öncesi engeldir. Rust bağımlılık bildirimleri ve çözücü paketinin kaynak incelemesi
+bu kapsamı doğrulamaz.
+[Linux sürüm issue'su #8](https://github.com/ismailakdag/fairbeam-releases/issues/8), bu envanter
+dahil sürüm doğrulamaları tamamlanana kadar açık kalır.
 
 ## Deneysel masaüstü paketi derleme
 
@@ -224,9 +272,11 @@ kurulumunu veya güncellemeleri doğrulamaz. Bu denetimin eklenmesi başarılı 
 gelmez; böyle bir sonuç belirtmeden önce başarılı iş akışı kaydını kanıt olarak saklayın.
 
 Masaüstü Rust bildirimleri Linux x64 bağımlılık ağacını da kapsar; iş akışı yüklemeden önce bunları
-denetler. Sistem GTK/WebKit kütüphaneleri ve harici çözücü ortamı dağıtım/kullanıcı tarafından
-yönetilir. “Klasörde göster”, `xdg-open` ile dosyanın bulunduğu dizini açar; dosyayı seçmez.
-Paket `xdg-utils` bağımlılığını içerir. Bu davranışı hedef grafik masaüstünde ayrıca doğrulayın;
+denetler. Bu Debian paketi dağıtımın yönettiği GTK/WebKit kütüphanelerine bağımlıdır; tarihsel
+harici çözücü ortamı kullanıcı tarafından yönetilir. Ayrı AppImage, yerel masaüstü kütüphanelerini
+içerir ve yayımdan önce kendi tam lisans/kaynak envanterini gerektirir. “Klasörde göster”,
+`xdg-open` ile dosyanın bulunduğu dizini açar; dosyayı seçmez. Debian paketi `xdg-utils`
+bağımlılığını içerir. Bu davranışı hedef grafik masaüstünde ayrıca doğrulayın;
 kaynak/yol testleri dosya yöneticisi entegrasyonunun kanıtı değildir.
 
 ## Gereksinimler
@@ -354,6 +404,6 @@ Son yeni kurulan çalışma ortamı aynı testi 14,9 saniyede tekrarlamış, 7,2
 
 `npm run build` (TypeScript denetimi dahil), `npm run check:designer` ve `npm run check:exports` geçmiştir. Derleme, ana kod parçasının boyutu ve statik/dinamik içe aktarmaların birlikte kullanılması hakkında uyarılar vermiştir.
 
-Doğrudan içe aktarmalar ve geometri dışa aktarımı da geçmiştir. Varsayılan mesh sınırıyla tam Python test paketi 146,3 saniyede 799 testi tamamlamıştır: 778 başarılı, 20 atlandı, bir başarısız. Analitik dipol testi `DipoleTest.test_moment_method_reference`, beklenen 2,42–2,47 GHz aralığının dışında, yaklaşık 2,53 GHz'de rezonans öngörmektedir; MoM matrisi sayısal olarak tam ranklı değildir (2,44 GHz'de 100 üzerinden 99). Bu analitik referans, bilinen açık bir sorundur.
+Doğrudan içe aktarmalar ve geometri dışa aktarımı da geçmiştir. Varsayılan mesh sınırıyla tam Python test paketi 146,3 saniyede 799 testi tamamlamıştır: 778 başarılı, 20 atlandı, bir başarısız. Analitik dipol testi `DipoleTest.test_moment_method_reference`, beklenen 2,42–2,47 GHz aralığının dışında, yaklaşık 2,53 GHz'de rezonans öngörmektedir; MoM matrisi sayısal olarak tam ranklı değildir (2,44 GHz'de 100 üzerinden 99). Bu hata tarihsel kaynak sürümünde çözülmemişti. Sonraki Hallen düzeltmesi ve tam Windows/Linux testleri yukarıda kayıtlıdır; önceki çalıştırmanın sonucunu değiştirmez.
 
 Elle çalıştırılan tarayıcı test düzeneği ve `npm run check:scenarios -- --skip-run` bu yapılandırmada tarayıcı başlatamamıştır; dolayısıyla uygulama tarayıcı doğrulamaları, grafik etkileşim veya WebGL çizimi için başarılı sonuç iddiası yoktur. 30 Eylül kaynak çalıştırmasında yerel Tauri paketlemesi test edilmemiştir; yukarıdaki daha sonraki Ubuntu CI paketleme kanıtı ayrıdır. GPU hızlandırması, kurulu masaüstü davranışı, diğer Linux dağıtımları/mimarileri ve resmi Linux sürüm dağıtımı hâlâ doğrulanmamıştır.

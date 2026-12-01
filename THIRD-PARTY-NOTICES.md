@@ -9,7 +9,7 @@ Regenerate with `node scripts/third-party-licenses.mjs --refresh`; check offline
 The Rust section follows normal dependencies for the locked default-feature desktop graph
 on macOS arm64, Windows x64 and experimental Linux x64 packages, excluding build tooling, tests and proc-macro implementations. The viewer section uses Vite's rendered modules
 plus shipped font packages. Runtime components are downloaded on first start, separately from
-the installer. Host Linux desktop libraries (such as GTK and WebKit) and glibc are not bundled. The separately downloaded managed Linux solver pack includes the native dependencies listed below; user-managed external solver environments are outside this inventory. Versions below describe the inputs of this release, not a user's custom runtime.
+the installer. The experimental Linux Debian package depends on host desktop libraries. The Linux AppImage bundles native desktop libraries, including GTK, WebKit and GStreamer; their exact versions, license notices and corresponding sources require a separate artifact inventory before publication. The sections below do not establish complete AppImage native desktop coverage. The separately downloaded managed Linux solver pack includes the native dependencies listed below; user-managed external solver environments are outside this inventory. Versions below describe the inputs of this release, not a user's custom runtime.
 
 ## Desktop shell (Rust)
 
