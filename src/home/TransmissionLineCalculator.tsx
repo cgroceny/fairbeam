@@ -10,7 +10,9 @@ import "./transmission-line.css";
 
 type FieldName = Exclude<keyof TransmissionLineInput, "kind">;
 type Entries = Record<FieldName, string>;
-const entry = (n: number) => Number(n.toPrecision(12)).toString();
+// Keep computed values lossless when they become editable inputs. Display formatting
+// belongs only to the result readouts, especially at model admission boundaries.
+const entry = (n: number) => n.toString();
 const entries = (input: TransmissionLineInput): Entries => ({
   epsilonR: entry(input.epsilonR), heightMm: entry(input.heightMm), widthMm: entry(input.widthMm),
   gapMm: entry(input.gapMm), frequencyGHz: entry(input.frequencyGHz), lengthMm: entry(input.lengthMm),
@@ -57,7 +59,10 @@ export default function TransmissionLineCalculator() {
   const synthesize = () => {
     const r = synthesizeTransmissionLine({ ...input(), targetImpedanceOhm: numeric(targetImpedance()), targetPhaseDeg: numeric(targetPhase()) });
     if (!r.ok) { setSynthesisError(r.error); setOutcome(""); return; }
-    batch(() => { setValues(entries(r.input)); setSynthesisError(undefined); setOutcome("synthesized"); });
+    batch(() => {
+      setValues(previous => ({ ...previous, widthMm: entry(r.input.widthMm), lengthMm: entry(r.input.lengthMm) }));
+      setSynthesisError(undefined); setOutcome("synthesized");
+    });
   };
   const Field = (props: { name: FieldName; label: string; step?: string }) => <label class="txline-field">
     <span>{props.label}</span><NumberField id={`txline-${props.name}`} class="rp-input" value={values()[props.name]}

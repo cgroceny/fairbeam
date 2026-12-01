@@ -90,6 +90,41 @@ try {
     await page.click(".txline-heading button");
     assert.equal(await error(), "");
 
+    // Synthesis must leave the exact held input strings untouched, including more
+    // precision than the result readouts display and user-entered trailing zeros.
+    await page.select("#txline-kind", "cpw");
+    const heldInputs = { epsilonR: "4.300000000000123", heightMm: "1.600000000000123",
+      frequencyGHz: "1.000000000000123", gapMm: "0.20000000000012300" };
+    for (const [field, value] of Object.entries(heldInputs)) await fill(field, value);
+    await page.click('[data-testid="txline-analyze"]');
+    await fill("targetPhaseDeg", "90");
+    await page.click('[data-testid="txline-synthesize"]');
+    assert.equal(await error(), "");
+    for (const [field, value] of Object.entries(heldInputs)) {
+      assert.equal(await page.$eval(`#txline-${field}`, el => el.value), value, `held ${field} retains input precision/${language}`);
+    }
+
+    // A valid geometry simultaneously on width/height=.01 and lambda_dielectric/20
+    // must survive Analyze -> Synthesize without rounded targets or dimensions.
+    await page.select("#txline-kind", "microstrip");
+    const boundary = { epsilonR: 4.3, heightMm: .1, widthMm: .001,
+      frequencyGHz: 299.792458 / (20 * Math.sqrt(4.3) * .1), lengthMm: 1 };
+    for (const [field, value] of Object.entries(boundary)) await fill(field, value.toString());
+    assert.equal(await error(), "", "accepted endpoint before synthesis");
+    const boundaryResult = analyzeTransmissionLine(await input());
+    assert.equal(boundaryResult.ok, true);
+    await page.click('[data-testid="txline-analyze"]');
+    assert.equal(await target("targetImpedanceOhm"), boundaryResult.impedanceOhm, "Analyze preserves target precision");
+    await fill("targetPhaseDeg", "90");
+    await page.click('[data-testid="txline-synthesize"]');
+    assert.equal(await error(), "", "accepted endpoint remains valid after synthesis");
+    const boundaryAfter = await input(), boundarySolved = analyzeTransmissionLine(boundaryAfter);
+    assert.equal(boundarySolved.ok, true);
+    for (const field of ["epsilonR", "heightMm", "frequencyGHz"]) assert.equal(boundaryAfter[field], boundary[field]);
+    near(boundarySolved.phaseDeg, 90);
+    near(boundaryAfter.widthMm, boundary.widthMm);
+    await page.select("#txline-kind", "slotline");
+
     for (const width of [1440, 390]) {
       await page.setViewport({ width, height: 1000 });
       await page.evaluate(() => document.fonts.ready);
