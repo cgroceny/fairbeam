@@ -1,0 +1,30 @@
+.txline-calculator { min-width: 0; padding-block: var(--al-space-3); border-bottom: 1px solid var(--al-border); }
+.txline-calculator > summary { cursor: pointer; font-weight: 600; }
+.txline-calculator > summary:focus-visible { outline: 2px solid var(--al-focus); outline-offset: 4px; }
+.txline-calculator > p { margin-block: var(--al-space-3); }
+.txline-heading { display: flex; align-items: end; flex-wrap: wrap; gap: var(--al-space-3); }
+.txline-heading > label { flex: 1 1 240px; }
+.txline-field { display: grid; min-width: 0; gap: var(--al-space-1); }
+.txline-field input, .txline-field select { width: 100%; min-width: 0; }
+.txline-materials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--al-space-3); margin-block: var(--al-space-4); }
+.txline-columns, .txline-results-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--al-space-5); }
+.txline-group { display: grid; min-width: 0; align-content: start; gap: var(--al-space-3); margin: 0; padding: 0; border: 0; }
+.txline-group legend { margin-bottom: var(--al-space-3); padding: 0; font-weight: 600; }
+.txline-group > .btn { justify-self: start; }
+.txline-group > .note { margin: 0; }
+.txline-calculator .txline-message:empty { display: none; }
+.txline-message { overflow-wrap: anywhere; }
+.txline-results-row { margin-top: var(--al-space-4); padding-top: var(--al-space-4); border-top: 1px solid var(--al-border); }
+.txline-output { min-width: 0; }
+.txline-output h3 { margin: 0 0 var(--al-space-3); font-size: inherit; }
+.txline-output dd { font-family: var(--al-font-mono); overflow-wrap: anywhere; }
+.txline-section { min-width: 0; margin: 0; }
+.txline-section svg { display: block; width: 100%; max-width: 300px; height: auto; }
+.txline-section text { fill: var(--al-text); font: 13px var(--al-font-mono); }
+.txline-substrate { fill: var(--al-surface-2); stroke: var(--al-border-strong); }
+.txline-metal { fill: none; stroke: var(--al-accent); stroke-width: 4; }
+.txline-dimension { fill: none; stroke: var(--al-text-2); stroke-width: 1; }
+.txline-section figcaption { margin-top: var(--al-space-1); }
+.txline-scope { margin-top: var(--al-space-4); }
+.txline-scope p { margin-block: var(--al-space-2); }
+@media (max-width: 650px) { .txline-columns, .txline-results-row { grid-template-columns: minmax(0, 1fr); gap: var(--al-space-4); } }
