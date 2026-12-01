@@ -3,6 +3,10 @@
   "python": "3.13",
   "uv": {
     "version": "0.12.19",
+    "linux-x86_64": {
+      "url": "https://github.com/astral-sh/uv/releases/download/0.12.19/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "23bf5552d220e0842b65c862097b2ebaeba0064b74eda5e565e77fd25969d8c8"
+    },
     "macos-arm64": {
       "url": "https://github.com/astral-sh/uv/releases/download/0.12.19/uv-aarch64-apple-darwin.tar.gz",
       "sha256": "a9a8df1eedeb192f2e47e40e2faabfb387db4b850209118786d42f89dde3e0ba"
@@ -14,6 +18,13 @@
   },
   "openems": {
     "version": "v0.37.0-rc3",
+    "linux-x86_64": {
+      "kind": "linux-pack",
+      "url": "https://github.com/ismailakdag/fairbeam-releases/releases/download/openems-linux-x86_64-0.37.0rc3-g12cd91de2-r1/openems-linux-x86_64-0.37.0rc3.post1.dev11-g12cd91de2.tar.gz",
+      "sha256": "1d9437f1666f9049878286c00286b9ac3b308acbc27e3067f714e7d80890f9e5",
+      "size": 33332199,
+      "note": "Ubuntu 24.04 x86_64 baseline; openEMS 12cd91de2 / CSXCAD bd2c13339, CPython 3.13 wheels and relocatable shared libraries; GLIBC >=2.38. No native CPU patches. scripts/build-openems-linux-pack.py"
+    },
     "windows-x64": {
       "kind": "msvc-zip",
       "url": "https://github.com/ismailakdag/fairbeam-releases/releases/download/openems-windows-x64-0.37.0rc3-g12cd91de2-ncpu1-tdio1-r1/openems-windows-x64-0.37.0rc3-g12cd91de2-ncpu1-tdio1-r1.zip",

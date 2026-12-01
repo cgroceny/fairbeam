@@ -261,6 +261,7 @@ async function copyResources(root) {
     ['runtime/install.py', 'runtime/install.py'],
     ['runtime/setup-runtime.ps1', 'runtime/setup-runtime.ps1'],
     ['runtime/setup-runtime.sh', 'runtime/setup-runtime.sh'],
+    ['runtime/setup-runtime-linux.sh', 'runtime/setup-runtime-linux.sh'],
     ['LICENSE', 'LICENSE.txt'],
     ['NOTICE.md', 'NOTICE.md'],
   ]) {

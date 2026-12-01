@@ -4,6 +4,7 @@
 //
 //   node scripts/publish-release.mjs --version 0.2.0 [--notes-file notes.md] [--summary "text"]
 //     [--asset windows-x86_64=<setup.exe>]        signed updater artifact (<file>.sig beside it)
+//     [--asset linux-x86_64=<bundle.AppImage>]    Tauri 2 raw AppImage and its adjacent .sig
 //     [--file <path>[=<published name>]]          plain download without an updater entry
 //     [--repo ismailakdag/fairbeam-releases] [--latest=false] [--dry-run]
 //
@@ -20,11 +21,13 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PLATFORM_NAMES = {
   "windows-x86_64": "windows-x64-setup.exe",
   "darwin-aarch64": "macos-arm64.app.tar.gz",
+  "linux-x86_64": "linux-x64.AppImage",
 };
 
 function parseArguments(argv) {
@@ -73,79 +76,92 @@ function updateSummary(notes, releaseUrl, max = 400) {
 
 const sha256 = path => createHash("sha256").update(readFileSync(path)).digest("hex");
 
-const options = parseArguments(process.argv.slice(2));
-if (options.version !== JSON.parse(readFileSync("package.json", "utf8")).version) throw new Error("Release version must match the third-party notices version in package.json");
-execFileSync(process.execPath, ["scripts/third-party-licenses.mjs", "--check"], { stdio: "inherit" });
-const tag = `v${options.version}`;
-const downloadBase = `https://github.com/${options.repo}/releases/download/${tag}`;
-const stage = mkdtempSync(join(tmpdir(), "fairbeam-release-"));
-try {
-  const notes = options.notesFile ? readFileSync(options.notesFile, "utf8").trim() : undefined;
-  const exists = gh(["release", "view", tag, "-R", options.repo, "--json", "tagName"], { allowFailure: true }).status === 0;
+/** Dependencies can be replaced by offline checks; command-line publication uses the real tools. */
+export function publishRelease(argv, {
+  runGh = gh,
+  checkLicenses = () => execFileSync(process.execPath, ["scripts/third-party-licenses.mjs", "--check"], { stdio: "inherit" }),
+  log = console.log,
+} = {}) {
+  const options = parseArguments(argv);
+  if (options.version !== JSON.parse(readFileSync("package.json", "utf8")).version) throw new Error("Release version must match the third-party notices version in package.json");
+  checkLicenses();
+  const tag = `v${options.version}`;
+  const downloadBase = `https://github.com/${options.repo}/releases/download/${tag}`;
+  const stage = mkdtempSync(join(tmpdir(), "fairbeam-release-"));
+  try {
+    const notes = options.notesFile ? readFileSync(options.notesFile, "utf8").trim() : undefined;
+    const exists = runGh(["release", "view", tag, "-R", options.repo, "--json", "tagName"], { allowFailure: true }).status === 0;
 
-  const releaseUrl = `https://github.com/${options.repo}/releases/tag/${tag}`;
-  const summary = options.summary ?? (notes !== undefined ? updateSummary(notes, releaseUrl) : undefined);
-  let manifest = { version: options.version, notes: summary ?? "", pub_date: new Date().toISOString(), platforms: {} };
-  let checksums = new Map();
-  if (exists) {
-    const fetched = gh(["release", "download", tag, "-R", options.repo, "-p", "latest.json", "-p", "SHA256SUMS.txt", "-D", stage], { allowFailure: true });
-    if (fetched.status !== 0 && !/no assets match/i.test(fetched.stderr)) throw new Error(fetched.stderr);
-    if (existsSync(join(stage, "latest.json"))) {
-      const previous = JSON.parse(readFileSync(join(stage, "latest.json"), "utf8"));
-      if (previous.version !== options.version) throw new Error(`Release ${tag} carries manifest version ${previous.version}`);
-      manifest = { ...previous, notes: summary ?? previous.notes, pub_date: new Date().toISOString() };
-    }
-    if (existsSync(join(stage, "SHA256SUMS.txt"))) {
-      for (const line of readFileSync(join(stage, "SHA256SUMS.txt"), "utf8").split(/\r?\n/)) {
-        const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line.trim());
-        if (match) checksums.set(match[2], match[1]);
+    const releaseUrl = `https://github.com/${options.repo}/releases/tag/${tag}`;
+    const summary = options.summary ?? (notes !== undefined ? updateSummary(notes, releaseUrl) : undefined);
+    let manifest = { version: options.version, notes: summary ?? "", pub_date: new Date().toISOString(), platforms: {} };
+    let checksums = new Map();
+    if (exists) {
+      const fetched = runGh(["release", "download", tag, "-R", options.repo, "-p", "latest.json", "-p", "SHA256SUMS.txt", "-D", stage], { allowFailure: true });
+      if (fetched.status !== 0 && !/no assets match/i.test(fetched.stderr)) throw new Error(fetched.stderr);
+      if (existsSync(join(stage, "latest.json"))) {
+        const previous = JSON.parse(readFileSync(join(stage, "latest.json"), "utf8"));
+        if (previous.version !== options.version) throw new Error(`Release ${tag} carries manifest version ${previous.version}`);
+        manifest = { ...previous, notes: summary ?? previous.notes, pub_date: new Date().toISOString() };
+      }
+      if (existsSync(join(stage, "SHA256SUMS.txt"))) {
+        for (const line of readFileSync(join(stage, "SHA256SUMS.txt"), "utf8").split(/\r?\n/)) {
+          const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line.trim());
+          if (match) checksums.set(match[2], match[1]);
+        }
       }
     }
-  }
 
-  const notices = "THIRD-PARTY-NOTICES.md";
-  copyFileSync(notices, join(stage, notices));
-  checksums.set(notices, sha256(notices));
-  const uploads = [join(stage, notices)];
-  for (const entry of options.assets) {
-    const split = entry.indexOf("=");
-    const platform = entry.slice(0, split), source = entry.slice(split + 1);
-    if (split < 1 || !PLATFORM_NAMES[platform]) throw new Error(`Unknown updater platform in ${entry}; expected one of ${Object.keys(PLATFORM_NAMES).join(", ")}`);
-    if (!existsSync(`${source}.sig`)) throw new Error(`Missing signature ${source}.sig; build with the updater key (docs/RELEASES.md)`);
-    const published = `fairbeam_${options.version}_${PLATFORM_NAMES[platform]}`;
-    copyFileSync(source, join(stage, published));
-    copyFileSync(`${source}.sig`, join(stage, `${published}.sig`));
-    manifest.platforms[platform] = { signature: readFileSync(`${source}.sig`, "utf8").trim(), url: `${downloadBase}/${published}` };
-    uploads.push(join(stage, published), join(stage, `${published}.sig`));
-    checksums.set(published, sha256(source));
-  }
-  for (const entry of options.files) {
-    const split = entry.lastIndexOf("=");
-    const source = split > 1 ? entry.slice(0, split) : entry;
-    const published = split > 1 ? entry.slice(split + 1) : basename(entry);
-    if (!statSync(source).isFile()) throw new Error(`Not a file: ${source}`);
-    copyFileSync(source, join(stage, published));
-    uploads.push(join(stage, published));
-    checksums.set(published, sha256(source));
-  }
+    const notices = "THIRD-PARTY-NOTICES.md";
+    copyFileSync(notices, join(stage, notices));
+    checksums.set(notices, sha256(notices));
+    const uploads = [join(stage, notices)];
+    for (const entry of options.assets) {
+      const split = entry.indexOf("=");
+      const platform = entry.slice(0, split), source = entry.slice(split + 1);
+      if (split < 1 || !PLATFORM_NAMES[platform]) throw new Error(`Unknown updater platform in ${entry}; expected one of ${Object.keys(PLATFORM_NAMES).join(", ")}`);
+      if (!existsSync(`${source}.sig`)) throw new Error(`Missing signature ${source}.sig; build with the updater key (docs/RELEASES.md)`);
+      const published = `fairbeam_${options.version}_${PLATFORM_NAMES[platform]}`;
+      copyFileSync(source, join(stage, published));
+      copyFileSync(`${source}.sig`, join(stage, `${published}.sig`));
+      manifest.platforms[platform] = { signature: readFileSync(`${source}.sig`, "utf8").trim(), url: `${downloadBase}/${published}` };
+      uploads.push(join(stage, published), join(stage, `${published}.sig`));
+      checksums.set(published, sha256(source));
+    }
+    for (const entry of options.files) {
+      const split = entry.lastIndexOf("=");
+      const source = split > 1 ? entry.slice(0, split) : entry;
+      const published = split > 1 ? entry.slice(split + 1) : basename(entry);
+      if (!statSync(source).isFile()) throw new Error(`Not a file: ${source}`);
+      copyFileSync(source, join(stage, published));
+      uploads.push(join(stage, published));
+      checksums.set(published, sha256(source));
+    }
 
-  writeFileSync(join(stage, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  const sums = [...checksums].sort(([a], [b]) => a.localeCompare(b)).map(([name, hash]) => `${hash}  ${name}`).join("\n");
-  writeFileSync(join(stage, "SHA256SUMS.txt"), `${sums}\n`);
-  uploads.push(join(stage, "latest.json"), join(stage, "SHA256SUMS.txt"));
+    writeFileSync(join(stage, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    const sums = [...checksums].sort(([a], [b]) => a.localeCompare(b)).map(([name, hash]) => `${hash}  ${name}`).join("\n");
+    writeFileSync(join(stage, "SHA256SUMS.txt"), `${sums}\n`);
+    uploads.push(join(stage, "latest.json"), join(stage, "SHA256SUMS.txt"));
 
-  console.log(JSON.stringify({ repo: options.repo, tag, exists, latest: exists ? "unchanged" : options.latest, platforms: Object.keys(manifest.platforms), update_notes: manifest.notes, uploads: uploads.map(path => basename(path)) }, null, 2));
-  if (options.dryRun) process.exit(0);
+    const plan = { repo: options.repo, tag, exists, latest: exists ? "unchanged" : options.latest, platforms: Object.keys(manifest.platforms), update_notes: manifest.notes, uploads: uploads.map(path => basename(path)) };
+    log(JSON.stringify(plan, null, 2));
+    if (options.dryRun) return plan;
 
-  if (!exists) {
-    const notesPath = join(stage, "notes.md");
-    writeFileSync(notesPath, notes ?? `Fairbeam ${options.version}`);
-    gh(["release", "create", tag, "-R", options.repo, "--title", `Fairbeam ${options.version}`, "--notes-file", notesPath, options.latest ? "--latest" : "--latest=false"]);
-  } else if (notes !== undefined) {
-    gh(["release", "edit", tag, "-R", options.repo, "--notes-file", options.notesFile]);
+    if (!exists) {
+      const notesPath = join(stage, "notes.md");
+      writeFileSync(notesPath, notes ?? `Fairbeam ${options.version}`);
+      runGh(["release", "create", tag, "-R", options.repo, "--title", `Fairbeam ${options.version}`, "--notes-file", notesPath, options.latest ? "--latest" : "--latest=false"]);
+    } else if (notes !== undefined) {
+      runGh(["release", "edit", tag, "-R", options.repo, "--notes-file", options.notesFile]);
+    }
+    runGh(["release", "upload", tag, "-R", options.repo, "--clobber", ...uploads]);
+    log(`Published ${downloadBase.replace("/download/", "/tag/")}`);
+    return plan;
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
   }
-  gh(["release", "upload", tag, "-R", options.repo, "--clobber", ...uploads]);
-  console.log(`Published ${downloadBase.replace("/download/", "/tag/")}`);
-} finally {
-  rmSync(stage, { recursive: true, force: true });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  publishRelease(process.argv.slice(2));
 }

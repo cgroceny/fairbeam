@@ -57,7 +57,9 @@ def platform_key() -> str:
         return "windows-x64"
     if sys.platform == "darwin" and m == "arm64":
         return "macos-arm64"
-    fail(f"unsupported platform: {sys.platform}/{m} (supported: windows-x64, macos-arm64)")
+    if sys.platform == "linux" and m in ("amd64", "x86_64"):
+        return "linux-x86_64"
+    fail(f"unsupported platform: {sys.platform}/{m} (supported: windows-x64, macos-arm64, linux-x86_64)")
 
 
 def venv_python(root: Path) -> Path:
@@ -97,34 +99,37 @@ def download(url: str, dest: Path, digest: str, size: int | None, step: str) -> 
         if sha256(dest) == digest:
             progress(step, 1.0, f"{dest.name} already downloaded")
             return dest
-        progress(step, 0.0, f"{dest.name} in the download cache is damaged; downloading it again")
-        _retry_windows_file_operation(dest.unlink)
+        progress(step, 0.0, f"{dest.name} does not match the pinned build; downloading it again")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": "fairbeam-runtime"})
+    # Keep the exclusively created file handle open while downloading. A predictable .part
+    # pathname could follow a stale symlink outside the runtime. Do not discard an existing
+    # archive until its replacement has passed verification and can be published atomically.
+    fd, part_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=dest.parent)
+    part = Path(part_name)
     try:
-        with urllib.request.urlopen(req, timeout=60) as r, _retry_windows_file_operation(
-                lambda: open(part, "wb")) as f:
-            total = int(r.headers.get("Content-Length") or size or 0)
-            done, last = 0, 0.0
-            while True:
-                chunk = r.read(1 << 20)
-                if not chunk:
-                    break
-                f.write(chunk)
-                done += len(chunk)
-                if time.time() - last > 0.25:
-                    last = time.time()
-                    progress(step, done / total if total else None, f"{done / 1e6:.0f} / {total / 1e6:.0f} MB")
-    except (urllib.error.URLError, OSError, TimeoutError) as e:  # HTTPError is a URLError
+        try:
+            with os.fdopen(fd, "wb") as f, urllib.request.urlopen(req, timeout=60) as r:
+                total = int(r.headers.get("Content-Length") or size or 0)
+                done, last = 0, 0.0
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    done += len(chunk)
+                    if time.time() - last > 0.25:
+                        last = time.time()
+                        progress(step, done / total if total else None, f"{done / 1e6:.0f} / {total / 1e6:.0f} MB")
+        except (urllib.error.URLError, OSError, TimeoutError) as e:  # HTTPError is a URLError
+            reason = getattr(e, "reason", None) or e
+            fail(f"could not download {url}: {reason}. Check the internet connection (or proxy) and retry.")
+        got = sha256(part)
+        if got != digest:
+            fail(f"{url}: SHA-256 mismatch (expected {digest}, got {got})")
+        _retry_windows_file_operation(lambda: os.replace(part, dest))
+    finally:
         _retry_windows_file_operation(lambda: part.unlink(missing_ok=True))
-        reason = getattr(e, "reason", None) or e
-        fail(f"could not download {url}: {reason}. Check the internet connection (or proxy) and retry.")
-    got = sha256(part)
-    if got != digest:
-        _retry_windows_file_operation(lambda: part.unlink(missing_ok=True))
-        fail(f"{url}: SHA-256 mismatch (expected {digest}, got {got})")
-    _retry_windows_file_operation(lambda: os.replace(part, dest))
     progress(step, 1.0, f"{dest.name} verified")
     return dest
 
@@ -155,12 +160,17 @@ def unpack_openems(archive: Path, kind: str, root: Path, digest: str) -> Path:
             if exe is None:
                 fail(f"{archive.name}: openEMS.exe not found in the archive")
             top = exe.parent
-        elif kind == "macos-pack":
+        elif kind in ("macos-pack", "linux-pack"):
             with tarfile.open(archive) as t:
                 t.extractall(tmp, filter="data")
             marker = next(tmp.rglob("openems-pack.json"), None)
             if marker is None:
-                fail(f"{archive.name}: not a Fairbeam macOS openEMS pack (openems-pack.json missing)")
+                label = "macOS" if kind == "macos-pack" else "Linux"
+                fail(f"{archive.name}: not a Fairbeam {label} openEMS pack (openems-pack.json missing)")
+            if kind == "linux-pack":
+                metadata = json.loads(marker.read_text(encoding="utf-8"))
+                if metadata.get("platform") != "linux-x86_64":
+                    fail(f"{archive.name}: not a Linux x86_64 openEMS pack")
             top = marker.parent
         else:
             fail(f"unknown openEMS artifact kind {kind!r}")
@@ -263,6 +273,11 @@ def child_env(root: Path) -> dict:
     (a PYTHONPATH to another fairbeam, a uv.toml index, a global uv cache), and output is UTF-8."""
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith("UV_") and k.upper() not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
+    if sys.platform == "linux":
+        # AppImages and external solver installations can export their own library search
+        # path. The managed pack must use its relative ELF paths instead.
+        env.pop("LD_LIBRARY_PATH", None)
+        env.pop("LD_PRELOAD", None)
     env["OPENEMS_INSTALL_PATH"] = str(root / "openEMS")  # DLL lookup on Windows (fairbeam/__init__.py)
     env["PYTHONIOENCODING"] = "utf-8"
     env["UV_NO_CONFIG"] = "1"
@@ -272,6 +287,9 @@ def child_env(root: Path) -> dict:
 
 
 def verify(py: Path, root: Path, libs: str | None = None) -> dict:
+    if sys.platform == "linux" and libs is None:
+        # App-only refreshes verify the same shared-library location as a full install.
+        libs = "fairbeam_openems_libs"
     code = "import json, CSXCAD, openEMS, fairbeam; from importlib import metadata as m;\n"
     if libs and sys.platform == "darwin":
         # Import success alone could use obsolete dylibs if their uninstall failed.
@@ -284,6 +302,20 @@ def verify(py: Path, root: Path, libs: str | None = None) -> dict:
                  f"expected = Path(m.distribution({libs!r}).locate_file({libs!r})).resolve()\n"
                  "for stem in ('libCSXCAD', 'libopenEMS'):\n"
                  "    if not any(p.parent == expected and p.name.startswith(stem) for p in loaded):\n"
+                 "        raise RuntimeError(f'{stem} was not loaded from {expected}')\n")
+    elif libs and sys.platform == "linux":
+        # Relocatable wheels share one native-library directory. A host library with the same
+        # SONAME must not silently win over the packaged build (e.g. through LD_LIBRARY_PATH).
+        code += ("from pathlib import Path\n"
+                 f"expected = Path(m.distribution({libs!r}).locate_file({libs!r})).resolve()\n"
+                 "loaded = set()\n"
+                 "for line in Path('/proc/self/maps').read_text(encoding='utf-8').splitlines():\n"
+                 "    fields = line.split(None, 5)\n"
+                 "    if len(fields) == 6 and fields[5].startswith('/'):\n"
+                 "        loaded.add(Path(fields[5].replace('\\\\012', '\\n')).resolve())\n"
+                 "for stem in ('libCSXCAD.so', 'libopenEMS.so'):\n"
+                 "    matches = [p for p in loaded if p.name == stem or p.name.startswith(stem + '.') or p.name == stem + ' (deleted)']\n"
+                 "    if not matches or any(p.parent != expected or p.name.endswith(' (deleted)') for p in matches):\n"
                  "        raise RuntimeError(f'{stem} was not loaded from {expected}')\n")
     code += ("print(json.dumps({'openems': m.version('openEMS'), 'csxcad': m.version('CSXCAD'), "
             "'fairbeam': fairbeam.__version__}))")
@@ -442,6 +474,8 @@ def main() -> None:
 
     pin_group, pin = select_openems_pin(pins, key, a.engine)
     build_version = pin_group.get("version", "unknown")
+    if key == "linux-x86_64" and pin.get("kind") != "linux-pack":
+        fail("the Linux runtime needs a pinned linux-pack artifact")
     if a.openems_archive:
         archive = Path(a.openems_archive).resolve()
         if not archive.is_file():
@@ -480,6 +514,8 @@ def main() -> None:
     names = {w.name.split("-")[0].lower() for w in wheels}
     if not {"csxcad", "openems"} <= names:
         fail(f"no {tag} CSXCAD/openEMS wheels in the openEMS build (found: {[w.name for w in wheels]})")
+    if key == "linux-x86_64" and "fairbeam_openems_libs" not in names:
+        fail("the Linux openEMS pack is missing its shared fairbeam_openems_libs wheel")
 
     run([uv, "pip", "install", "--python", py, "--require-hashes", "-r", res / "runtime" / "requirements.txt"],
         "install-packages", root)

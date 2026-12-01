@@ -3,7 +3,7 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tarfile
@@ -41,6 +41,184 @@ def texts(files):
 
 def item(eco, name, version, license, source, content):
     return dict(ecosystem=eco, name=name, version=version, license=license, source=source, texts=content)
+
+
+def compatible_wheel(filename, target):
+    """Normal CPython 3.13 wheel tags, including older CPython stable-ABI wheels."""
+    if not filename.endswith('.whl'):
+        return False
+    parts = filename[:-4].rsplit('-', 3)
+    if len(parts) != 4:
+        return False
+    _, python_tag, abi_tag, platform_tag = parts
+    interpreters, abis = python_tag.split('.'), abi_tag.split('.')
+    compatible = (('cp313' in interpreters and 'cp313' in abis) or
+        ('none' in abis and ('py3' in interpreters or 'cp313' in interpreters)) or
+        ('abi3' in abis and any(re.fullmatch(r'cp3\d+', tag) and
+            2 <= int(tag[3:]) <= 13 for tag in interpreters)))
+    if not compatible:
+        return False
+    if platform_tag == 'any':
+        return abi_tag == 'none'
+    platforms = platform_tag.split('.')
+    if target == 'macos-arm64':
+        return any(re.fullmatch(r'macosx_\d+_\d+_(arm64|universal2)', tag) for tag in platforms)
+    if target == 'windows-x64':
+        return 'win_amd64' in platforms
+    if target == 'linux-x86_64':
+        # Linux's runtime uses GNU libc. musllinux and alternate architectures
+        # carry different native notices and cannot stand in for this build.
+        return ('musllinux' not in platform_tag and 'aarch64' not in platform_tag and
+            any(re.fullmatch(r'(manylinux_(?:\d+_\d+)|manylinux(?:1|2010|2014)|linux)_x86_64', tag)
+                for tag in platforms))
+    raise ValueError(f'Unknown license wheel target: {target}')
+
+
+def select_runtime_wheels(urls, name):
+    selected = []
+    for target in ('macos-arm64', 'windows-x64', 'linux-x86_64'):
+        candidates = [artifact for artifact in urls if compatible_wheel(artifact['filename'], target)]
+        if not candidates:
+            raise ValueError(f'No locked CPython 3.13 wheel with {target} notice evidence: {name}')
+        selected.append((target, sorted(candidates, key=lambda p: p['filename'])[0]))
+    return selected
+
+
+def select_standalone_python(downloads, minor, os_name, arch):
+    choices = [v for v in downloads.values() if f"{v['major']}.{v['minor']}" == minor
+        and v['name'] == 'cpython' and v['os'] == os_name and v['arch']['family'] == arch
+        and not v.get('variant') and not v.get('prerelease') and not v['arch'].get('variant')
+        and (os_name != 'linux' or v.get('libc') == 'gnu')]
+    if not choices:
+        raise ValueError(f'No pinned uv CPython {minor} metadata for {os_name}/{arch}')
+    return max(choices, key=lambda v: (v['patch'], v['build']))
+
+
+def linux_pack_notices(files, group, python_minor):
+    """Validate the hashed Linux pack's declared provenance and retain every license.
+
+    Debian license filenames are component-prefixed, so the generic archive text
+    matcher cannot find them reliably. Follow the source manifest rather than
+    guessing filenames or substituting unrelated upstream reference texts.
+    """
+    markers = [name for name in files if name.endswith('/openems-pack.json')]
+    if len(markers) != 1:
+        raise ValueError('Linux pack must contain exactly one root marker')
+    prefix = markers[0].rsplit('/', 1)[0] + '/'
+    marker = json.loads(files[markers[0]])
+    python_tag = 'cp' + python_minor.replace('.', '')
+    tag = f'{python_tag}-{python_tag}-linux_x86_64'
+    if (marker.get('kind') != 'linux-pack' or marker.get('platform') != 'linux-x86_64'
+            or marker.get('python') != python_tag or marker.get('wheel_tag') != tag):
+        raise ValueError('Linux pack identity does not match the runtime pins')
+
+    def checked(data, digest, label):
+        if (not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest)
+                or data is None or hashlib.sha256(data).hexdigest() != digest):
+            raise ValueError(f'Missing or mismatched Linux pack evidence: {label}')
+        return data
+
+    def basename(name):
+        if not isinstance(name, str) or not name or '/' in name or '\\' in name or name in ('.', '..'):
+            raise ValueError('Linux pack evidence requires a basename')
+        return name
+
+    source_bytes = checked(files.get(prefix + 'sources.json'), marker.get('source_manifest_sha256'), 'sources.json')
+    sources = json.loads(source_bytes)
+    if not re.fullmatch('[0-9a-f]{64}', sources.get('input_sha256', '')):
+        raise ValueError('Linux pack source-input hash is absent')
+    expected = {f'CSXCAD-{marker["csxcad"]}-{tag}.whl', f'openEMS-{marker["openems"]}-{tag}.whl',
+                f'fairbeam_openems_libs-{marker["openems"]}-{tag}.whl'}
+    wheels = marker.get('wheels', {})
+    if set(wheels) != expected or {name for name in files if name.endswith('.whl')} != {prefix + n for n in expected}:
+        raise ValueError('Linux pack must retain exactly its three declared wheels')
+    contents = {}
+    for name, proof in wheels.items():
+        data = checked(files.get(prefix + basename(name)), proof.get('sha256'), name)
+        if len(data) != proof.get('size'):
+            raise ValueError(f'Linux wheel size mismatch: {name}')
+        for path, value in archive(data).items():
+            if path in contents:
+                raise ValueError(f'Overlapping Linux wheel content: {path}')
+            contents[path] = value
+    if contents.get('fairbeam_openems_libs/sources.json') != source_bytes:
+        raise ValueError('Linux wheel source manifest differs from pack manifest')
+    libraries = marker.get('libraries', {})
+    extensions = marker.get('extensions', {})
+    if not libraries or not extensions:
+        raise ValueError('Linux native-library/extension hash manifest is empty')
+    expected_elf = {'fairbeam_openems_libs/' + basename(name) for name in libraries} | set(extensions)
+    if {path for path, data in contents.items() if data.startswith(b'\x7fELF')} != expected_elf:
+        raise ValueError('Linux ELF inventory differs from wheel contents')
+    for path, proof in [(f'fairbeam_openems_libs/{name}', proof) for name, proof in libraries.items()] + list(extensions.items()):
+        if PurePosixPath(path).is_absolute() or '..' in PurePosixPath(path).parts or '\\' in path:
+            raise ValueError('Unsafe Linux pack native path')
+        checked(contents.get(path), proof.get('sha256'), path)
+        if not re.fullmatch('[0-9a-f]{64}', proof.get('source_sha256', '')):
+            raise ValueError(f'Original ELF hash is absent: {path}')
+
+    components = sources.get('components', [])
+    if not components:
+        raise ValueError('Linux source component inventory is empty')
+    coverage = {name: [] for name in [*libraries, 'python:CSXCAD', 'python:openEMS']}
+    records = []
+    names = set()
+    for component in components:
+        name = component.get('name')
+        if not isinstance(name, str) or not name or name in names:
+            raise ValueError('Invalid or duplicate Linux source component')
+        names.add(name)
+        for field in ('version', 'license', 'source', 'revision'):
+            if not isinstance(component.get(field), str) or not component[field].strip():
+                raise ValueError(f'Missing Linux component {field}: {name}')
+        if not component['source'].startswith('https://'):
+            raise ValueError(f'Non-HTTPS Linux source location: {name}')
+        if component.get('binary_package'):
+            if not component.get('source_package') or component.get('architecture') not in ('amd64', 'all'):
+                raise ValueError(f'Missing Debian source provenance: {name}')
+        elif not re.fullmatch('[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', component['revision']):
+            raise ValueError(f'Missing exact Linux source revision: {name}')
+        covered = component.get('content', [])
+        if not covered:
+            raise ValueError(f'Linux component has no declared content: {name}')
+        if component.get('architecture') == 'all' and any(not v.startswith('embedded:') for v in covered):
+            raise ValueError(f'Architecture-independent Debian attribution may cover headers only: {name}')
+        for native in covered:
+            if native.startswith('embedded:'):
+                if native.removeprefix('embedded:') not in libraries:
+                    raise ValueError(f'Unknown embedded Linux dependency target: {native}')
+            elif native in coverage:
+                coverage[native].append(name)
+                if native.startswith('python:'):
+                    expected_version = marker['csxcad' if native == 'python:CSXCAD' else 'openems']
+                    if component['version'] != expected_version:
+                        raise ValueError(f'Linux Python binding source version differs from its wheel: {native}')
+            else:
+                raise ValueError(f'Unknown Linux component content: {native}')
+        licenses = component.get('license_files', [])
+        if not licenses:
+            raise ValueError(f'Linux component has no license texts: {name}')
+        content = []
+        for license_file in licenses:
+            filename = basename(license_file['file'])
+            data = checked(files.get(prefix + 'licenses/' + filename), license_file.get('sha256'), filename)
+            if not data or contents.get('fairbeam_openems_libs/licenses/' + filename) != data:
+                raise ValueError(f'Linux wheel license text is absent or differs: {filename}')
+            content.append({'name': filename, 'text': data.decode('utf8', errors='strict')})
+        record = item('native', f'{group} Linux {name}', component['version'], component['license'], component['source'], content)
+        record['evidence'] = (f'Source revision/version: {component["revision"]}. Content: {", ".join(covered)}. '
+                              'License texts and native wheel bytes verified against the hashed pack manifest.')
+        records.append(record)
+    if any(len(owners) != 1 for owners in coverage.values()):
+        raise ValueError('Linux native content lacks exactly one source owner')
+    if not any(name.startswith('libCSXCAD.so') for name in libraries) or not any(name.startswith('libopenEMS.so') for name in libraries):
+        raise ValueError('Linux solver library identities are absent')
+    notice = files.get(prefix + 'NOTICE.md')
+    if not notice or contents.get('fairbeam_openems_libs/NOTICE.md') != notice:
+        raise ValueError('Linux pack/wheel NOTICE is absent or differs')
+    content = [{'name': 'Linux pack NOTICE.md', 'text': notice.decode('utf8', errors='strict')},
+               {'name': 'Linux component versions and corresponding sources (sources.json)', 'text': source_bytes.decode('utf8')}]
+    return records, content
 
 # Isolate Cargo's downloaded registry from the developer's environment.
 env = dict(os.environ, CARGO_HOME=os.environ.get('CARGO_HOME', str(CACHE / 'cargo')))
@@ -141,17 +319,17 @@ def python_package(pair):
     urls = [p for p in meta['urls'] if p['digests']['sha256'] in locked_hashes]
     if not urls:
         raise ValueError(f'No published distribution matches the runtime lock: {name}')
-    # Both supported platforms; include binary wheel notices (vendored native dependencies).
-    chosen = []
-    for platform in ('macosx', 'win_amd64'):
-        candidates = [p for p in urls if p['filename'].endswith('.whl') and ((platform in p['filename'] and (platform != 'macosx' or 'arm64' in p['filename'] or 'universal2' in p['filename'])) or 'none-any' in p['filename']) and ('cp313' in p['filename'] or 'py3-' in p['filename'] or 'py2.py3-' in p['filename'] or 'abi3' in p['filename'])]
-        if candidates: chosen.append(sorted(candidates, key=lambda p: p['filename'])[0])
-    if not chosen: chosen = [next(p for p in urls if p['packagetype'] == 'sdist')]
+    # Each supported platform needs the notices from its locked binary wheel;
+    # an sdist is not evidence for native libraries vendored only in a wheel.
+    chosen = select_runtime_wheels(urls, name)
     content = []
     seen = set()
-    for artifact in chosen:
+    for artifact in {a['url']: a for _, a in chosen}.values():
         files = archive(get(artifact['url'], artifact['digests']['sha256']))
-        for t in texts(files):
+        original_notices = texts(files)
+        if not original_notices:
+            raise ValueError(f'No original license notices in runtime wheel: {artifact["filename"]}')
+        for t in original_notices:
             if t['text'] not in seen:
                 seen.add(t['text']); content.append(t)
     info = meta['info']
@@ -159,7 +337,10 @@ def python_package(pair):
     if not license or len(license) > 200:
         license = '; '.join(c.removeprefix('License :: ') for c in info['classifiers'] if c.startswith('License ::')) or None
     license = {'cycler':'BSD-3-Clause', 'kiwisolver':'BSD-3-Clause', 'matplotlib':'LicenseRef-Matplotlib', 'python-dateutil':'Apache-2.0 OR BSD-3-Clause'}.get(name, license)
-    return item('pypi', name, version, license, f'https://pypi.org/project/{name}/{version}/', content)
+    record = item('pypi', name, version, license, f'https://pypi.org/project/{name}/{version}/', content)
+    record['evidence'] = 'Locked wheel notice sources: ' + '; '.join(
+        f'{target}: {artifact["filename"]} (SHA-256 {artifact["digests"]["sha256"]})' for target, artifact in chosen) + '.'
+    return record
 with ThreadPoolExecutor(max_workers=4) as pool:
     python = list(pool.map(python_package, requirements))
 
@@ -169,11 +350,14 @@ uv_files = archive(get(f'https://github.com/astral-sh/uv/archive/refs/tags/{uv_v
 python.insert(0, item('runtime', 'uv', uv_version, 'MIT OR Apache-2.0', f'https://github.com/astral-sh/uv/tree/{uv_version}', texts(uv_files)))
 # No exact standalone artifact is selected in the current pins. This is an explicit release exception.
 downloads = json.loads(next(b for n,b in uv_files.items() if n.endswith('/crates/uv-python/download-metadata.json')))
-for os_name, arch in [('darwin', 'aarch64'), ('windows', 'x86_64')]:
-    choices = [v for v in downloads.values() if f"{v['major']}.{v['minor']}" == pins['python'] and v['os'] == os_name and v['arch']['family'] == arch and not v.get('variant') and not v.get('prerelease') and not v['arch'].get('variant')]
-    pin = max(choices, key=lambda v:(v['patch'],v['build']))
+for os_name, arch in [('darwin', 'aarch64'), ('windows', 'x86_64'), ('linux', 'x86_64')]:
+    pin = select_standalone_python(downloads, pins['python'], os_name, arch)
     files = archive(get(pin['url'], pin['sha256']))
-    python.append(item('runtime', f'CPython / python-build-standalone {os_name}', f"{pin['major']}.{pin['minor']}.{pin['patch']}+{pin['build']}", 'Python-2.0 and bundled library terms', pin['url'], texts(files)))
+    content = texts(files)
+    if not content:
+        raise ValueError(f'No original CPython standalone notices for {os_name}/{arch}')
+    python.append(item('runtime', f'CPython / python-build-standalone {os_name}', f"{pin['major']}.{pin['minor']}.{pin['patch']}+{pin['build']}", 'Python-2.0 and bundled library terms', pin['url'], content))
+    python[-1]['evidence'] = f'Pinned uv {uv_version} default metadata; {os_name}/{arch}' + (' GNU libc' if os_name == 'linux' else '') + f'; SHA-256 {pin["sha256"]}. Not an exact runtime installation pin.'
 solver = []
 component_rules = json.loads((ROOT / 'scripts/licenses/solver-components.json').read_text(encoding="utf-8"))
 def reference_text(pair):
@@ -190,6 +374,14 @@ for group in ('openems', 'openems_gpu'):
     for platform, pin in pins[group].items():
         if not isinstance(pin, dict) or not pin.get('url'): continue
         files = archive(get(pin['url'], pin['sha256']))
+        if platform == 'linux-x86_64':
+            if pin.get('kind') != 'linux-pack':
+                raise ValueError('Linux solver pin must identify the reviewed linux-pack format')
+            records, content = linux_pack_notices(files, group, pins['python'])
+            solver.extend(records)
+            solver.append(item('solver', f'{group} {platform}', pins[group]['version'],
+                'GPL-3.0-or-later; LGPL-3.0-or-later; bundled library terms below', pin['url'], content))
+            continue
         content = texts(files)
         if platform == 'macos-arm64':
             notice = next(b.decode() for n,b in files.items() if n.endswith('/NOTICE.md'))
@@ -247,8 +439,8 @@ solver.append(item('native', 'VTK macOS vendored source notices', '9.7.0', 'BSD-
 sections = [
     dict(title='Desktop shell (Rust)', packages=sorted(rust, key=lambda p:(p['name'],p['version']))),
     dict(title='Viewer (npm)', packages=[p for p in viewer if not p['name'].startswith('@fontsource/')]),
-    dict(title='Runtime (Python)', description='Pinned packages include license texts of native libraries bundled in macOS arm64 and Windows x64 wheels. CPython builds below are the default downloads recorded in the pinned uv release metadata. The installer requests the minor version and can reuse an existing managed installation; the installed runtime manifest is authoritative for that installation.', packages=python),
-    dict(title='Solver (openEMS / CSXCAD)', description='Original archive notices below identify the solver and bundled libraries. macOS sources: openEMS commit 12cd91de2, CSXCAD commit bd2c13339, and the component versions in the pack NOTICE. Windows CPU source: openEMS commit 12cd91de21548987b835ce21f10fd8421d74da78 plus the same native CPU patches; corresponding source and build provenance accompany the pinned Windows pack release. Unchanged Windows components: https://github.com/thliebig/openEMS-Project/tree/v0.37.0-rc3 (including submodules); GPU source: https://github.com/SeanMollet/openEMS/tree/v0.37.0-beta1%2Bgpu. Fairbeam pack build and patches: scripts/build-openems-macos-pack.py, scripts/build-openems-windows-pack.py, scripts/install-openems-macos.sh and scripts/native-cpu/ at this release source tag. Complete corresponding source for GPL/LGPL components is available on request for at least three years after release, and longer when required by the license, through https://github.com/ismailakdag/fairbeam-releases/issues. Retain exact source archives and build inputs when publishing a pack.', packages=solver),
+    dict(title='Runtime (Python)', description='Pinned packages include license texts of native libraries bundled in macOS arm64, Windows x64 and GNU/Linux x86_64 wheels. CPython builds below are the default downloads recorded in the pinned uv release metadata. The installer requests the minor version and can reuse an existing managed installation; the installed runtime manifest is authoritative for that installation.', packages=python),
+    dict(title='Solver (openEMS / CSXCAD)', description='Original archive notices below identify the solver and bundled libraries. macOS sources: openEMS commit 12cd91de2, CSXCAD commit bd2c13339, and the component versions in the pack NOTICE. Windows CPU source: openEMS commit 12cd91de21548987b835ce21f10fd8421d74da78 plus the same native CPU patches; corresponding source and build provenance accompany the pinned Windows pack release. GNU/Linux source revisions, Debian package/source versions, embedded header dependencies and full license texts are verified against the pinned pack sources.json and wheel hashes. Unchanged Windows components: https://github.com/thliebig/openEMS-Project/tree/v0.37.0-rc3 (including submodules); GPU source: https://github.com/SeanMollet/openEMS/tree/v0.37.0-beta1%2Bgpu. Fairbeam pack build and patches: scripts/build-openems-macos-pack.py, scripts/build-openems-windows-pack.py, scripts/build-openems-linux-pack.py, scripts/install-openems-macos.sh and scripts/native-cpu/ at this release source tag. Complete corresponding source for GPL/LGPL components is available on request for at least three years after release, and longer when required by the license, through https://github.com/ismailakdag/fairbeam-releases/issues. Retain exact source archives and build inputs when publishing a pack.', packages=solver),
     dict(title='Microsoft WebView2', description='The Windows installer includes the Evergreen bootstrapper. The separately installed runtime updates independently; it has no fixed version in Fairbeam\'s locks. Microsoft redistribution terms apply: https://developer.microsoft.com/en-us/microsoft-edge/webview2/ and https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution. These proprietary terms are separate from the Rust webview2 bindings.', packages=[item('runtime', 'Microsoft WebView2', 'Evergreen', 'Microsoft proprietary terms', 'https://developer.microsoft.com/en-us/microsoft-edge/webview2/', [])]),
     dict(title='Fonts and assets', description='IBM Plex Sans and Mono use SIL OFL 1.1. Lucide icons and their upstream notices are in the viewer section. Fairbeam\'s own marks and application icons remain covered by the project license.', packages=[p for p in viewer if p['name'].startswith('@fontsource/')]),
 ]

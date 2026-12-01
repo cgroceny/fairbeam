@@ -1,30 +1,35 @@
-# Fairbeam on Linux from source
+# Fairbeam on Linux
 
-This setup runs the CPU openEMS solver, the Python run server and the built Fairbeam viewer in a
-local browser. It is a source/development setup, with a user-owned runtime prefix. It does not
-produce a native Tauri app, `.deb`, AppImage, updater package or public release.
+The source workflow below runs the CPU openEMS solver, Python server and viewer in a local
+browser. A separate desktop workflow now includes an AppImage release configuration and a
+managed Linux runtime. These additions are not yet a public Linux release: the pinned native
+pack URL is **unpublished**, and installed AppImage, graphical desktop and signed-update
+qualification remain outstanding.
 
 ## Native desktop readiness
 
 The source workflow below was tested on Debian 13 x86_64. An experimental Tauri `.deb` also passed
 build and package-content checks on Ubuntu 24.04 x86_64 CI on October 11, 2026 (evidence below).
-Neither establishes a supported Linux desktop release: installation, first-run setup and graphical
-desktop behavior remain unverified. The current gaps are:
+On December 2, 2026, a new native pack and a fresh managed runtime were also verified in an
+isolated Ubuntu 24.04.5 x86_64 WSL environment, using a local archive. These are distinct evidence
+sets; none establishes an installed Linux graphical desktop or live updater pass.
 
 | Area | Implemented today | Missing for a Linux desktop release |
 | --- | --- | --- |
-| Tauri shell and package | Experimental Ubuntu 24.04 amd64 package build and extracted executable/desktop-entry checks passed; shared Unix shutdown code and external Python discovery are present. | Installation, startup, file dialogs and other GUI behavior still need native desktop verification. |
-| First-run runtime | `scripts/install-openems-linux.sh` builds a CPU openEMS/CSXCAD environment from source for development. | `runtime/pins.json` has no `linux-x86_64` uv/openEMS entries; `runtime/setup-runtime.sh` accepts macOS arm64 only. The Linux source installer is not a packaged, relocatable managed runtime. |
-| Updates | The Tauri updater plugin is installed. Upstream documents Linux AppImage updater artifacts. | `scripts/publish-release.mjs` accepts only `windows-x86_64` and `darwin-aarch64`; no Linux package/signature is published in the feed. |
+| Tauri shell and package | Historical Ubuntu 24.04 `.deb` packaging checks passed. `tauri.linux.release.conf.json` now selects AppImage and updater artifacts. | Build and verify the actual AppImage, installation, startup, dialogs and other native desktop behavior. |
+| First-run runtime | Linux uv/openEMS pins, `setup-runtime-linux.sh`, relocatable cp313 wheels and fresh local-archive installation passed in Ubuntu WSL. | Publish and independently verify the native pack, then test the installed app's first-run download and repair. The current pin URL is not a working public delivery receipt. |
+| Updates | The publisher accepts `linux-x86_64=<file.AppImage>` and its adjacent `.sig`, preserving other platforms in the feed. | No Linux AppImage/signature is published; signature verification and an installed signed update with workspace preservation remain unrun. |
 | Optional sign-in | Guest mode is the default. | The opt-in accounts build uses Apple/Windows keyring backends; the Linux fallback is in-memory and does not persist sign-in ([ACCOUNTS.md](ACCOUNTS.md)). |
 
-Start with **Ubuntu 24.04 LTS x86_64** as the first supported Linux desktop target. Ubuntu lists standard
+Use **Ubuntu 24.04 LTS x86_64** as the first qualification target, not a claim of support for every
+Linux distribution. Ubuntu lists standard
 support through 2029 ([release cycle](https://ubuntu.com/about/release-cycle)). Tauri's current
 Linux build prerequisites include WebKitGTK 4.1 and system development libraries
 ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)); openEMS has a separate native
 dependency set ([openEMS requirements](https://docs.openems.de/en/latest/install/requirements.html)).
-The desktop build dependencies passed on the Ubuntu CI runner; that job did not install or verify
-the openEMS runtime. If publishing an AppImage for systems older than 24.04,
+The historical desktop CI job did not install or verify the openEMS runtime. The new native pack
+records a highest required GLIBC symbol version of 2.38; this describes the pack, not the complete
+AppImage or compatibility with every distribution using that glibc. If targeting systems older than 24.04,
 build it on the oldest claimed baseline: Tauri warns that newer build hosts can raise the glibc
 minimum ([AppImage guidance](https://v2.tauri.app/distribute/appimage/)).
 
@@ -44,33 +49,140 @@ resource-limited container run. Limits above a delegated mount are invisible; un
 controls remain unknown rather than being invented. Missing cgroup data falls back to the known
 host/affinity values, so resource protections cannot guarantee safety under hidden restrictions.
 
-Recommended implementation order:
+Remaining qualification, in order:
 
-1. Install and validate a freshly built experimental Ubuntu 24.04 x86_64 package on a desktop;
-   CI has verified packaging only. Add a second Ubuntu LTS compatibility check after the first target works.
-2. Add hash-pinned Linux uv and CPU openEMS artifacts, plus a Linux first-run/repair script. Build
-   or assemble a relocatable openEMS/CSXCAD package with matching Python wheels and required shared
-   libraries; the installed app should not compile native code or invoke `sudo`.
-3. Choose the initial package format and wire its release/signature path. AppImage is the smallest
-   fit for the existing self-update flow: Tauri documents `.AppImage` and `.AppImage.sig` as the
-   Linux updater artifacts ([updater guide](https://v2.tauri.app/plugin/updater/)). Extend the
-   release script for `linux-x86_64`; treat a `.deb` as a separate package-manager delivery path.
-4. On a real Ubuntu desktop, verify a fresh install and runtime download, viewer startup, native
+1. Review the native pack's dependencies, license texts and corresponding sources; publish the
+   reviewed bytes without changing Latest, then verify the download against the pin.
+2. Build the signed AppImage from a clean source tag on `main`, using its own dependency install.
+   The release flow is in [RELEASES.md](RELEASES.md#linux-appimage-publication).
+3. On a real Ubuntu desktop, verify a fresh install and runtime download, viewer startup, native
    file dialogs, a coarse CPU dipole run, cancel/quit process cleanup, and a signed update while
    confirming that the user's workspace survives. Keep the smoke run in a fresh temporary folder,
-   use `--engine cpu --threads 1` or `2`, and leave the default mesh guard enabled.
+   use `--engine cpu --threads 1` or `2`, and leave the default mesh guard enabled. Also check
+   repair and an app-only runtime refresh; neither may alter the user's project files.
+4. Add other distribution/version checks only after the first target passes. AppImage and a
+   glibc symbol floor do not prove compatibility with Mint, CachyOS, SuSE or every WSL image.
 
-The generic shell, runtime verifier, release-feed UI and resource preflight can be shared with the
-macOS and Windows builds. Linux still needs native installation and desktop verification, distribution-specific
-dependency checks, Linux runtime artifacts and a Linux update target before it can be called supported.
+The managed Linux path is CPU-only. This pack uses unmodified openEMS `12cd91de2`; it does not
+enable the native CPU patches shipped in the Windows/Mac packs or introduce Linux GPU support.
+
+## Managed runtime pack
+
+The app parses bundled `runtime/pins.json` in Rust and passes validated Linux uv URL, SHA-256,
+uv version and Python version to `runtime/setup-runtime-linux.sh`. Stage 1 downloads verified
+uv, installs managed CPython and creates the runtime venv. It needs standard Linux shell tools,
+including `curl`, `tar` and `sha256sum`, but no host Python, jq, plutil, compiler or `sudo`.
+Windows and macOS retain their own bootstrap scripts and pins.
+
+Stage 2 verifies the native archive hash and `linux-x86_64` identity, installs hash-locked Python
+dependencies and the three packaged wheels, then copies the bundled Fairbeam Python package.
+The two binding wheels use one `fairbeam_openems_libs` wheel with relative ELF library paths.
+Managed Linux children clear inherited `LD_LIBRARY_PATH`/`LD_PRELOAD`; verification checks the
+loaded CSXCAD/openEMS paths, including app-only refreshes. Bootstrap refuses a linked runtime
+root or managed directory, while allowing a linked ancestor above the root.
+
+### Building the native pack
+
+Build on the declared Ubuntu baseline with the native development packages listed below,
+`patchelf`, `binutils`, `dpkg-query`, and a CPython 3.13 build environment. This is a maintainer
+build, separate from what the installed app does. Start with new source/prefix directories;
+retain compiler, distribution, dependency versions and source archives with the receipt.
+
+```bash
+build_root="$HOME/fairbeam-linux-pack-build"
+project="$build_root/src/openEMS-Project"
+prefix="$build_root/prefix"
+mkdir -p "$build_root/src" "$prefix"
+git clone --no-checkout https://github.com/thliebig/openEMS-Project.git "$project"
+git -C "$project" checkout --detach 9f5cdd4d71cae312633ab0b2c1db64867f8c782b
+git -C "$project" submodule update --init --checkout fparser CSXCAD openEMS
+git -C "$project/openEMS" fetch origin 12cd91de21548987b835ce21f10fd8421d74da78
+git -C "$project/openEMS" checkout --detach 12cd91de21548987b835ce21f10fd8421d74da78
+test "$(git -C "$project/CSXCAD" rev-parse HEAD)" = bd2c133392d93251b640da1f8e2367163f00b7f5
+test "$(git -C "$project/fparser" rev-parse HEAD)" = 4b9c845b449b520c4b8c5f23c74cd04820084f81
+for component in fparser CSXCAD openEMS; do
+  cmake -S "$project/$component" -B "$build_root/build-$component" \
+    -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" \
+    "-DCMAKE_PREFIX_PATH=$prefix" "-DFPARSER_ROOT_DIR=$prefix" "-DCSXCAD_ROOT_DIR=$prefix" \
+    "-DCMAKE_INSTALL_RPATH=$prefix/lib;$prefix/lib64"
+  cmake --build "$build_root/build-$component" --parallel 2
+  cmake --install "$build_root/build-$component"
+done
+python3.13 -m venv "$prefix/venv"
+"$prefix/venv/bin/python" -m pip install setuptools==84.2.1 wheel==0.48.0 \
+  setuptools-scm==10.3.4 cython==3.3.2 numpy==2.5.5 h5py==3.16.0 matplotlib==3.11.2
+export CSXCAD_INSTALL_PATH="$prefix" OPENEMS_INSTALL_PATH="$prefix"
+export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64"
+"$prefix/venv/bin/python" -m pip install --no-build-isolation --no-deps "$project/CSXCAD/python"
+CSXCAD_PYSRC_PATH='git+https://github.com/thliebig/CSXCAD.git@bd2c133392d93251b640da1f8e2367163f00b7f5#subdirectory=python' \
+  "$prefix/venv/bin/python" -m pip install --no-build-isolation --no-deps "$project/openEMS/python"
+"$prefix/venv/bin/python" -m pip freeze > "$build_root/build-python.txt"
+```
+
+Prepare `sources.json` using the schema in the header of
+[`build-openems-linux-pack.py`](../scripts/build-openems-linux-pack.py): entries for openEMS,
+CSXCAD and fparser require the exact revisions above, HTTPS source links, license identifiers,
+actual license-file paths and library globs. Set `packages` to `openEMS` and `CSXCAD` for their
+respective entries. Declare `libcgal-dev` as embedded in `libCSXCAD.so*`, and `libboost1.83-dev`
+as embedded in `libCSXCAD.so*` and `libopenEMS.so*`. The builder resolves other Debian library
+owners and reads their installed source-package/version and copyright records; missing
+attribution stops packaging.
+
+```bash
+python3 scripts/build-openems-linux-pack.py --prefix "$prefix" --venv "$prefix/venv" \
+  --source-manifest "$build_root/sources.json" --out "$build_root/pack"
+(cd "$build_root/pack" && sha256sum -c ./*.sha256)
+```
+
+The builder compiles nothing. It collects non-glibc dependencies into the shared wheel,
+rewrites their paths with `$ORIGIN`, and records wheel/library hashes, source/license records,
+build distribution and required GLIBC symbols in the pack. It refuses to overwrite an existing
+archive/receipt; use a new output directory for another candidate. These are native
+`cp313-cp313-linux_x86_64` wheels, not a manylinux certification. System-package and toolchain
+versions remain part of the build inputs; these steps do not promise byte-identical archives.
+
+### Recorded managed-runtime check
+
+The December 2 local check used the development checkout based on Fairbeam
+`1073309dc653c842166a4e41a4157af3d9cd6a5b` plus these uncommitted Linux changes; it was not a
+tagged app build. Receipts and logs are retained under
+`E:/Fairbeam/previews/linux-desktop-20261202` on the Windows test machine.
+
+| Evidence | Recorded result |
+| --- | --- |
+| Host | Isolated Ubuntu 24.04.5 x86_64 WSL; official image SHA-256 verified before import |
+| Native sources | openEMS `12cd91de21548987b835ce21f10fd8421d74da78`, CSXCAD `bd2c133392d93251b640da1f8e2367163f00b7f5`, fparser `4b9c845b449b520c4b8c5f23c74cd04820084f81`; no native CPU patches |
+| Pack | `openems-linux-x86_64-0.37.0rc3.post1.dev11-g12cd91de2.tar.gz`; 33,331,508 bytes; SHA-256 `4e4d88b951648f67300f7e7be79e1191947a113ea3bb44e489da5bc19de49cd9` |
+| Contents | Three cp313 wheels, 87 shared libraries; highest recorded required GLIBC symbol version 2.38 |
+| Fresh runtime | Empty path containing spaces; managed CPython 3.13.15 and Fairbeam 0.9.0; stage 1/2 and isolated imports exited 0 |
+| Loaded libraries | CSXCAD/openEMS and the listed dependencies loaded from the fresh venv's `fairbeam_openems_libs`, without native-prefix environment variables |
+
+The first packaging attempt stopped on Ubuntu's `Apache-2` common-license alias; it produced
+no successful pack receipt. After recognizing that alias, the next packaging invocation passed.
+`pack-after-alias-receipt.json` and `fresh-runtime-receipt.json` record those successful stages.
+The native archive was supplied through `--openems-archive`; this does not test its unpublished
+GitHub URL. No AppImage installation, native GUI, signed update or numerical solver result is
+claimed by this import/pack check.
+
+Before publication, the packaged Ubuntu dependencies were updated: the initial WSL
+image retained superseded Kerberos/SASL packages. Repacking produced a distinct archive,
+33,332,199 bytes, SHA-256
+`1d9437f1666f9049878286c00286b9ac3b308acbc27e3067f714e7d80890f9e5`, now named by the
+Linux pin. The openEMS/CSXCAD wheels are byte-identical; the native-library wheel changed.
+The earlier fresh-runtime result belongs to the original archive above. Fresh runtime and
+AppImage qualification of the updated archive remain required. Exact corresponding sources
+were retained for all 42 Ubuntu source packages and the three native Git revisions; a separate
+review rehashed 140 retained files and checked 91 archive references against their `.dsc` hashes.
 
 ## Experimental desktop package build
 
 `src-tauri/tauri.linux.conf.json` replaces the macOS bundle targets with a Debian package on Linux.
 It keeps the existing application ID, version and resources, and disables updater artifact creation.
-This is a developer package using an **existing external openEMS Python environment**, not a
-self-contained Linux release. Managed first-run runtime installation, AppImage and Linux updates
-are not implemented by this configuration. Do not combine it with `tauri.release.conf.json`.
+This remains an unsigned developer package, not the AppImage updater route. The historical
+package below used an **external openEMS Python environment**. Current builds inherit the new
+Linux managed-runtime resources, but the unpublished pack prevents a public first-run download.
+Use `tauri.linux.release.conf.json` for the separate AppImage path; do not combine this experimental
+Debian configuration with `tauri.release.conf.json`.
 
 On Ubuntu 24.04 x86_64, install Rust and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/)
 (including WebKitGTK 4.1, GTK 3, OpenSSL, libxdo, Ayatana AppIndicator and librsvg development
@@ -142,6 +254,9 @@ managed. “Show in folder” opens the containing directory with `xdg-open` (th
 manual testing. Source/path tests do not establish file-manager integration.
 
 ## Requirements
+
+The remaining sections describe the separate source/browser workflow. Its compiler and Python
+requirements do not apply to the managed first-run installer described above.
 
 - Linux with a C/C++ compiler and development libraries (Debian 13 x86_64 was tested)
 - Python 3.10+ with development headers and `venv`; Python 3.12.14 was tested

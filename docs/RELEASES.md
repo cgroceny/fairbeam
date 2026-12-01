@@ -162,6 +162,72 @@ receipt outside the checkout or remove the generated receipt before building the
    update that file before tagging when the author list changes. The updater reads only
    `fairbeam-releases`, so source releases never reach installed apps.
 
+### Linux AppImage publication
+
+The Linux release target is **Ubuntu 24.04 LTS x86_64**, using
+`src-tauri/tauri.linux.release.conf.json` and `npm run desktop:release:linux`. It produces a raw
+Tauri 2 `.AppImage` with an adjacent `.AppImage.sig`; `linux-x86_64` is the updater platform key.
+The unsigned `.deb` configuration remains a separate developer/package-manager route and does
+not supply an AppImage updater artifact. Other Linux distributions are not qualified by the
+Ubuntu baseline alone.
+
+**Current readiness:** the native pack and a fresh managed runtime passed local Ubuntu 24.04.5
+WSL checks using `--openems-archive`. The Linux native-pack URL in `runtime/pins.json` is still
+unpublished. No public Linux AppImage, installed native desktop pass or signed-update pass is
+claimed. See [LINUX.md](LINUX.md#recorded-managed-runtime-check) for the exact source, pack hash
+and limits; complete the remaining checks before advertising a Linux download.
+
+1. Build and review the native pack using [the Linux pack workflow](LINUX.md#building-the-native-pack).
+   Retain its `openems-pack.json`, `sources.json`, `NOTICE.md`, license texts, matching source
+   archives and build inputs. The current Linux pack uses unmodified openEMS `12cd91de2`,
+   CSXCAD `bd2c13339` and cp313 bindings; it does not include Windows/Mac native CPU patches.
+   Publish the reviewed runtime archive and notices under a separate runtime tag with
+   `--latest=false`. Download it independently and verify its SHA-256/size before treating the
+   corresponding Linux pin as deliverable. A local archive test is not a download test.
+2. Merge the reviewed runtime/pin/configuration changes and version/notes through the normal PR
+   process. Run the required source checks and retain their source provenance. Build the app
+   only from the resulting clean `v<version>` tag on `main`, on the declared Linux baseline.
+   Install that checkout's dependencies and supply the updater key only to the build environment:
+
+   ```bash
+   npm ci
+   npm run check:linux-desktop
+   npm run check:licenses
+   export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/fairbeam-updater.key)"
+   export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+   npm run desktop:release:linux -- -- --locked
+   unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+   # Files are under src-tauri/target/release/bundle/appimage/.
+   ```
+
+   Do not echo the key or enable shell tracing. Record the actual AppImage filename, hash and
+   build dependencies. Inspect its bundled runtime resources and verify its `.sig` against the
+   public updater key in the tagged configuration.
+3. On a real Ubuntu desktop, test the AppImage from a writable location, fresh managed-runtime
+   download, viewer startup, native file dialogs, a bounded CPU smoke and cancel/quit cleanup.
+   Test repair, app-only runtime refresh and a signed update between actual AppImage versions;
+   verify that the workspace survives. WSL headless imports and offline publisher tests do not
+   establish these desktop/update results. Keep a manual version-to-version update separate
+   from a check of the global Latest feed.
+4. Review the publisher plan, then publish the qualified AppImage without promoting a new release:
+
+   ```bash
+   version="<version>"
+   appimage="/absolute/path/to/the-built.AppImage"
+   node scripts/publish-release.mjs --version "$version" --notes-file notes.md --latest=false \
+     --asset "linux-x86_64=$appimage" --dry-run
+   node scripts/publish-release.mjs --version "$version" --notes-file notes.md --latest=false \
+     --asset "linux-x86_64=$appimage"
+   ```
+
+   The published artifact is `fairbeam_<version>_linux-x64.AppImage`, with its adjacent `.sig`.
+   The publisher merges the `linux-x86_64` feed entry and checksums while retaining existing
+   Windows/macOS entries. Re-download the published assets, compare bytes/checksums and verify
+   the signature. Check the release's Latest status before and after publication: `--latest=false`
+   prevents promotion of a new release; publishing to an existing release preserves its current
+   status and can change that release's feed contents. Promotion and website download cards
+   remain a separate maintainer step after all advertised platforms are verified.
+
 ## Issues and feedback
 
 The public repository's issue tracker takes the reports of app users. The app's **Send feedback**

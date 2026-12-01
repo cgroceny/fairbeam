@@ -117,6 +117,8 @@
     "desktop:vite": "node scripts/desktop-vite.mjs",
     "desktop:build": "tauri build",
     "desktop:release": "tauri build --config src-tauri/tauri.release.conf.json",
+    "desktop:release:linux": "tauri build --config src-tauri/tauri.linux.release.conf.json",
+    "check:publish-release": "node scripts/check-publish-release.mjs",
     "check:run-quality": "node --experimental-strip-types scripts/check-run-quality.mjs",
     "check:port-postprocessing": "node --experimental-strip-types scripts/check-port-postprocessing.mjs",
     "check:run-summary": "node --experimental-strip-types scripts/check-run-summary.mjs",

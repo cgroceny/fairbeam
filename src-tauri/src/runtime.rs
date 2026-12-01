@@ -55,9 +55,46 @@ pub fn platform_key() -> &'static str {
         "windows-x64"
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         "macos-arm64"
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "linux-x86_64"
     } else {
         "unsupported"
     }
+}
+
+/// Stage 1 cannot rely on a host Python, jq or macOS plutil. Parse the bundled JSON here,
+/// passing only validated pin values to the Linux child's environment, never to a shell eval.
+#[cfg(any(target_os = "linux", test))]
+fn linux_bootstrap_command(pins: &Value, script: &Path, runtime: &Path, resources: &Path, repair: bool) -> Result<Command, String> {
+    let string = |value: &Value, field: &str| value.as_str().map(str::to_owned)
+        .ok_or_else(|| format!("pins.json: missing {field}"));
+    let url = string(&pins["uv"]["linux-x86_64"]["url"], "uv.linux-x86_64.url")?;
+    let digest = string(&pins["uv"]["linux-x86_64"]["sha256"], "uv.linux-x86_64.sha256")?.to_ascii_lowercase();
+    let uv_version = string(&pins["uv"]["version"], "uv.version")?;
+    let python = string(&pins["python"], "python")?;
+    if !url.starts_with("https://") || !url.ends_with(".tar.gz") || url.len() > 2048
+        || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("pins.json: Linux uv URL must be an HTTPS tar.gz URL".into());
+    }
+    if digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("pins.json: Linux uv SHA-256 must contain 64 hexadecimal digits".into());
+    }
+    let numeric_version = |value: &str, minimum: usize| {
+        let parts: Vec<_> = value.split('.').collect();
+        (minimum..=3).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
+    };
+    if !numeric_version(&uv_version, 3) || !numeric_version(&python, 2) {
+        return Err("pins.json: Linux bootstrap needs numeric uv and Python versions".into());
+    }
+    let mut command = Command::new("/bin/sh");
+    command.arg(script.join("setup-runtime-linux.sh"))
+        .arg("--runtime-root").arg(runtime).arg("--resources").arg(resources)
+        .env("FAIRBEAM_BOOTSTRAP_UV_URL", url)
+        .env("FAIRBEAM_BOOTSTRAP_UV_SHA256", digest)
+        .env("FAIRBEAM_BOOTSTRAP_UV_VERSION", uv_version)
+        .env("FAIRBEAM_BOOTSTRAP_PYTHON", python);
+    if repair { command.arg("--repair"); }
+    Ok(command)
 }
 
 pub fn venv_python(runtime: &Path) -> PathBuf {
@@ -78,6 +115,14 @@ pub fn no_window(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Isolate Linux managed children from an AppImage or external Python shell's environment.
+#[cfg(any(target_os = "linux", test))]
+fn linux_managed_environment(cmd: &mut Command) {
+    for key in ["LD_LIBRARY_PATH", "LD_PRELOAD", "PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"] {
+        cmd.env_remove(key);
+    }
+}
+
 /// Environment for `python` of the managed runtime (or an external one, `runtime` = None).
 pub fn python_env(cmd: &mut Command, python: &Path, runtime: Option<&Path>, res: &Res) {
     cmd.env("PYTHONIOENCODING", "utf-8").env("PYTHONUNBUFFERED", "1");
@@ -85,6 +130,8 @@ pub fn python_env(cmd: &mut Command, python: &Path, runtime: Option<&Path>, res:
         // DLL lookup of the openEMS/CSXCAD wheels on Windows (fairbeam/__init__.py)
         Some(rt) => {
             cmd.env("OPENEMS_INSTALL_PATH", rt.join("openEMS"));
+            #[cfg(target_os = "linux")]
+            linux_managed_environment(cmd);
         }
         // an external install imports the bundled fairbeam; no __pycache__ inside the app's
         // resources (Windows: the uninstaller leaves files it did not install, so the install
@@ -491,13 +538,25 @@ fn install_kind(runtime: &Path, res: &Res, repair: bool, app_only: bool, log: &P
         c
     } else {
         if gpu { return Err("the managed GPU runtime is available only on Windows x64".into()); }
-        let mut c = Command::new("/bin/sh");
-        c.arg(script.join("setup-runtime.sh")).args(["--runtime-root", &rt, "--resources", &rs]);
-        if repair {
-            c.arg("--repair");
+        #[cfg(target_os = "linux")]
+        {
+            let pins: Value = fs::read_to_string(script.join("pins.json"))
+                .map_err(|e| format!("pins.json: {e}"))
+                .and_then(|text| serde_json::from_str(&text).map_err(|e| format!("pins.json: {e}")))?;
+            linux_bootstrap_command(&pins, &script, runtime, &res.root, repair)?
         }
-        c
+        #[cfg(not(target_os = "linux"))]
+        {
+            let mut c = Command::new("/bin/sh");
+            c.arg(script.join("setup-runtime.sh")).args(["--runtime-root", &rt, "--resources", &rs]);
+            if repair { c.arg("--repair"); }
+            c
+        }
     };
+    // Clear AppImage/Python overrides before the managed interpreter itself starts,
+    // including app-only refreshes that do not pass through the stage-1 shell.
+    #[cfg(target_os = "linux")]
+    linux_managed_environment(&mut cmd);
     cmd.env("PYTHONIOENCODING", "utf-8").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = no_window(&mut cmd).spawn().map_err(|e| format!("could not start the installer: {e}"))?;
     let mut logf = fs::File::create(log).ok();
@@ -560,6 +619,71 @@ mod tests {
 
     fn env_of(cmd: &Command, key: &str) -> Option<PathBuf> {
         cmd.get_envs().find(|(k, _)| *k == OsStr::new(key)).and_then(|(_, v)| v.map(PathBuf::from))
+    }
+
+    fn linux_pins() -> Value {
+        json!({"python":"3.13", "uv":{"version":"0.12.19", "linux-x86_64":{
+            "url":"https://example.invalid/uv-linux.tar.gz", "sha256":"ab".repeat(32)
+        }}})
+    }
+
+    #[test]
+    fn linux_managed_environment_removes_loader_and_python_overrides() {
+        let mut command = Command::new("unused-fixture-python");
+        let keys = ["LD_LIBRARY_PATH", "LD_PRELOAD", "PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"];
+        for key in keys { command.env(key, "/external/environment"); }
+        command.env("FAIRBEAM_FIXTURE_KEEP", "yes");
+        linux_managed_environment(&mut command);
+        for key in keys {
+            assert!(command.get_envs().any(|(name, value)| name == OsStr::new(key) && value.is_none()), "{key} must be removed, not inherited");
+        }
+        assert_eq!(env_of(&command, "FAIRBEAM_FIXTURE_KEEP"), Some(PathBuf::from("yes")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_python_env_isolates_managed_runtime_and_preserves_external_runtime() {
+        let resources = res(Path::new("/app resources"));
+        let python = Path::new("/data/runtime/venv/bin/python");
+        let mut managed = Command::new(python);
+        python_env(&mut managed, python, Some(Path::new("/data/runtime")), &resources);
+        assert!(managed.get_envs().any(|(name, value)| name == OsStr::new("PYTHONHOME") && value.is_none()));
+        assert!(managed.get_envs().any(|(name, value)| name == OsStr::new("PYTHONPATH") && value.is_none()));
+        let mut external = Command::new(python);
+        external.env("PYTHONHOME", "/external/python").env("LD_LIBRARY_PATH", "/external/lib");
+        python_env(&mut external, python, None, &resources);
+        assert_eq!(env_of(&external, "PYTHONHOME"), Some(PathBuf::from("/external/python")));
+        assert_eq!(env_of(&external, "LD_LIBRARY_PATH"), Some(PathBuf::from("/external/lib")));
+        assert_eq!(env_of(&external, "PYTHONPATH"), Some(resources.root.join("python")));
+    }
+
+    #[test]
+    fn linux_bootstrap_passes_parsed_pins_and_paths_as_separate_arguments() {
+        let command = linux_bootstrap_command(&linux_pins(), Path::new("/app resources/runtime"),
+            Path::new("/user data/runtime"), Path::new("/app resources"), true).unwrap();
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(args, ["/app resources/runtime/setup-runtime-linux.sh", "--runtime-root",
+            "/user data/runtime", "--resources", "/app resources", "--repair"]);
+        assert_eq!(env_of(&command, "FAIRBEAM_BOOTSTRAP_PYTHON"), Some(PathBuf::from("3.13")));
+        assert_eq!(env_of(&command, "FAIRBEAM_BOOTSTRAP_UV_VERSION"), Some(PathBuf::from("0.12.19")));
+        assert_eq!(env_of(&command, "FAIRBEAM_BOOTSTRAP_UV_SHA256"), Some(PathBuf::from("ab".repeat(32))));
+        assert_eq!(command.get_envs().count(), 4);
+    }
+
+    #[test]
+    fn linux_bootstrap_rejects_missing_or_malformed_pins_before_spawn() {
+        for (field, value) in [("url", json!("http://example.invalid/uv.tar.gz")),
+            ("url", json!("https://example.invalid/uv.tar.gz\n--output /tmp/other")),
+            ("sha256", json!("bad")), ("url", Value::Null)] {
+            let mut pins = linux_pins();
+            pins["uv"]["linux-x86_64"][field] = value;
+            assert!(linux_bootstrap_command(&pins, Path::new("/app/runtime"), Path::new("/data/runtime"), Path::new("/app"), false).is_err());
+        }
+        for value in ["3.13; touch /tmp/other", "3", "3..13", "3.13\n"] {
+            let mut pins = linux_pins();
+            pins["python"] = json!(value);
+            assert!(linux_bootstrap_command(&pins, Path::new("/app/runtime"), Path::new("/data/runtime"), Path::new("/app"), false).is_err());
+        }
     }
 
     #[test]
