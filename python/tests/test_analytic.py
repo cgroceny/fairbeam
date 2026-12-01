@@ -1,6 +1,7 @@
 """Closed-form estimates against published reference values (Balanis, Antenna Theory, 4th ed.)."""
 
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -53,6 +54,49 @@ class DipoleTest(unittest.TestCase):
         self.assertTrue(2.42e9 < f[i[0]] < 2.47e9, f[i[0]])
         with self.assertRaises(ValueError):
             an.dipole_impedance_mom(58.0, 0.25, 2e9, n_seg=11)
+
+    def test_moment_method_system_has_no_parity_nullspace(self):
+        # A small solve residual and symmetric currents also occurred in the old singular
+        # midpoint system. Check rank and row-order independence, not just those two symptoms.
+        solve = np.linalg.solve
+        captured = []
+
+        def capture(matrix, rhs):
+            solution = solve(matrix, rhs)
+            captured.append((matrix.copy(), rhs.copy(), solution.copy()))
+            return solution
+
+        with mock.patch.object(an.np.linalg, "solve", side_effect=capture):
+            impedance = an.dipole_impedance_mom(58.0, 0.25, 2.44e9, n_seg=100)
+        matrix, rhs, solution = captured[0]
+        # Normalize columns because the Hallen constant and current coefficients have
+        # different units. Exact rank is unchanged; the previous system had rank 99/100.
+        scaled = matrix / np.linalg.norm(matrix, axis=0)
+        self.assertEqual(np.linalg.matrix_rank(scaled), 100)
+        currents = solution[:-1]
+        self.assertLess(np.max(np.abs(currents - currents[::-1])),
+                        1e-10 * np.max(np.abs(currents)))
+        permutation = np.roll(np.arange(100), 37)
+        permuted = solve(matrix[permutation], rhs[permutation])
+        self.assertLess(abs((1 / permuted[49]) / impedance - 1), 1e-10)
+
+    def test_moment_method_bounded_refinement(self):
+        # These resolutions keep dz > radius. They are a bounded regression, not a claim
+        # that the reduced-kernel delta-gap equation converges as n_seg tends to infinity.
+        frequencies = np.linspace(2.35e9, 2.55e9, 21)
+        curves = []
+        for segments in (40, 80, 120):
+            with self.subTest(segments=segments):
+                z = an.dipole_impedance_mom(58.0, 0.25, frequencies, n_seg=segments)
+                self.assertTrue(np.all(np.isfinite(z)))
+                self.assertTrue(np.all(z.real > 0))
+                crossings = np.flatnonzero(np.diff(np.sign(z.imag)) > 0)
+                self.assertEqual(len(crossings), 1)
+                self.assertTrue(2.42e9 < frequencies[crossings[0]] < 2.47e9,
+                                frequencies[crossings[0]])
+                curves.append(z)
+        self.assertLess(np.max(np.abs(curves[2] - curves[1])),
+                        np.max(np.abs(curves[1] - curves[0])))
 
     def test_thicker_dipole_resonates_lower(self):
         thin = an.dipole_resonance(58.0, 0.05, 1.5e9, 3.5e9)["f_r"]

@@ -172,20 +172,44 @@ class LinuxPackBuilder(unittest.TestCase):
 
     def test_debian_library_attribution_retains_source_version_and_copyright(self):
         binary = Path("/usr/lib/x86_64-linux-gnu/libexample.so.1.2")
+        alias = Path("/lib/x86_64-linux-gnu/libexample.so.1.2")
+        copyright_file = Path("/usr/share/doc/libexample1/copyright")
+        common_license = Path("/usr/share/common-licenses/LGPL-3")
+        show_format = "--showformat=${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\t${db:Status-Status}"
         with tempfile.TemporaryDirectory() as tmp:
             copyright_path = put(Path(tmp) / "copyright", b"Source: source-example\nLicense: MIT\n")
-            # This check drives command parsing; no host dpkg calls or system writes.
-            with patch.object(pack, "sh", side_effect=["libexample1:amd64: " + str(binary) + "\n",
-                    "libexample1:amd64\t1.2-3build1\tsource-example\t1.2-3\tamd64\tinstalled"]), \
-                    patch.object(pack.Path, "is_file", return_value=True), \
-                    patch.object(pack.Path, "stat", return_value=copyright_path.stat()), \
-                    patch.object(pack.Path, "read_text", return_value="Full license: /usr/share/common-licenses/LGPL-3.\n"):
-                row = pack.debian_component(binary)
-            self.assertEqual(row["source_package"], "source-example")
-            self.assertEqual(row["revision"], "1.2-3")
-            self.assertEqual(row["binary_package"], "libexample1:amd64")
-            self.assertIn("source-example/1.2-3", row["source"])
-            self.assertEqual(row["license_files"][-1], Path("/usr/share/common-licenses/LGPL-3"))
+            # Model both layouts explicitly. Never resolve the host's /lib symlink or consume
+            # positional mock responses whose meaning changes when usrmerge adds a lookup.
+            for usrmerge in (False, True):
+                searched = [binary, alias] if usrmerge else [binary]
+                files = {binary, copyright_file, common_license}
+                if usrmerge:
+                    files.add(alias)
+
+                def command(*args):
+                    if len(args) == 3 and args[:2] == ("dpkg-query", "--search"):
+                        self.assertIn(args[2], [str(path) for path in searched])
+                        return "libexample1:amd64: " + args[2] + "\n"
+                    self.assertEqual(args, ("dpkg-query", "--show", show_format, "libexample1:amd64"))
+                    return "libexample1:amd64\t1.2-3build1\tsource-example\t1.2-3\tamd64\tinstalled"
+
+                with self.subTest(usrmerge=usrmerge), \
+                        patch.object(pack, "sh", side_effect=command) as query, \
+                        patch.object(pack.Path, "is_file", autospec=True, side_effect=lambda path: path in files), \
+                        patch.object(pack.Path, "resolve", autospec=True,
+                                     side_effect=lambda path, *a, **kw: binary if usrmerge and path == alias else path), \
+                        patch.object(pack.Path, "stat", return_value=copyright_path.stat()), \
+                        patch.object(pack.Path, "read_text", return_value="Full license: /usr/share/common-licenses/LGPL-3.\n"):
+                    row = pack.debian_component(binary)
+                self.assertEqual([call.args for call in query.call_args_list],
+                    [("dpkg-query", "--search", str(path)) for path in searched] +
+                    [("dpkg-query", "--show", show_format, "libexample1:amd64")])
+                self.assertEqual(row["source_package"], "source-example")
+                self.assertEqual(row["revision"], "1.2-3")
+                self.assertEqual(row["version"], "1.2-3build1")
+                self.assertEqual(row["binary_package"], "libexample1:amd64")
+                self.assertIn("source-example/1.2-3", row["source"])
+                self.assertEqual(row["license_files"], [copyright_file, common_license])
 
     def test_debian_usrmerge_owner_fallback_checks_matching_alias(self):
         binary = Path("/usr/lib/x86_64-linux-gnu/libexample.so.1.2")

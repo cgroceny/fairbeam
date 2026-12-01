@@ -223,9 +223,17 @@ def dipole_impedance_mom(length: float, radius: float, f, n_seg: int = 120, unit
     A small, independent full-wave reference for the FDTD dipole: piecewise-linear (triangle)
     current basis with zero current at the wire ends, delta-gap feed at the centre, reduced
     thin-wire kernel ``exp(-jkR) / (4 pi R)`` with ``R = sqrt((z - z')^2 + a^2)``, point matching at
-    segment centres. The static part of the kernel is integrated analytically and the smooth
+    all interior nodes and one wire endpoint. The static part is integrated analytically and the smooth
     remainder with 8-point Gauss-Legendre per segment. ``n_seg`` must be even (a node at the feed).
-    Accurate to about 1 % in R and a few ohm in X for length/radius > ~100 and segment length > radius.
+
+    For N = 2M segments, paired midpoint matches would give only M even equations for M even
+    current coefficients plus C: an exactly rank-deficient system. Interior-node matches include
+    the feed; the endpoint supplies the missing even equation while the basis enforces zero end current.
+
+    This is a finite-resolution reduced-kernel approximation for thin wires (length/radius > ~100,
+    segment length > radius), not an arbitrarily convergent reference. Over-refining a reduced-kernel
+    delta-gap model can produce unphysical current oscillations; see Fikioris and Wu (2001),
+    doi:10.1109/8.918612. Removing the discrete rank defect does not remove that model limitation.
 
     Hallen's equation (e^{jwt} convention)::
 
@@ -237,7 +245,7 @@ def dipole_impedance_mom(length: float, radius: float, f, n_seg: int = 120, unit
     h, a = length * unit / 2, radius * unit
     nodes = np.linspace(-h, h, n_seg + 1)
     dz = nodes[1] - nodes[0]
-    zm = (nodes[:-1] + nodes[1:]) / 2                        # matching points (segment centres)
+    zm = np.concatenate((nodes[1:-1], nodes[-1:]))           # interior nodes plus endpoint closure
     z0 = nodes[:-1]                                          # segment start
     # Gauss points on every segment: shape (n_seg, 8)
     zq = z0[:, None] + (_GL_X[None, :] + 1) / 2 * dz
