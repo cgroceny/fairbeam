@@ -662,7 +662,9 @@ mod tests {
         let command = linux_bootstrap_command(&linux_pins(), Path::new("/app resources/runtime"),
             Path::new("/user data/runtime"), Path::new("/app resources"), true).unwrap();
         let args: Vec<_> = command.get_args().collect();
-        assert_eq!(args, ["/app resources/runtime/setup-runtime-linux.sh", "--runtime-root",
+        let expected_script = Path::new("/app resources/runtime").join("setup-runtime-linux.sh");
+        assert_eq!(args[0], expected_script.as_os_str());
+        assert_eq!(args[1..], ["--runtime-root",
             "/user data/runtime", "--resources", "/app resources", "--repair"]);
         assert_eq!(env_of(&command, "FAIRBEAM_BOOTSTRAP_PYTHON"), Some(PathBuf::from("3.13")));
         assert_eq!(env_of(&command, "FAIRBEAM_BOOTSTRAP_UV_VERSION"), Some(PathBuf::from("0.12.19")));
