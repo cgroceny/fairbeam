@@ -2,7 +2,9 @@ import { createMemo, createSignal, Show } from 'solid-js';
 import NumberField from '../components/NumberField';
 import { t } from '../i18n';
 import { saveDownload, downloadMessage } from '../lib/download';
-import { antennaDimensions, calculatorRecord, type AntennaKind, type CalculatorInput } from './antennaDimensions';
+import AntennaTuning from './AntennaTuning';
+import { supportsWire } from './antennaWire';
+import { maxLengthFactor, antennaDimensions, calculatorRecord, type AntennaKind, type CalculatorInput } from './antennaDimensions';
 import { antennaDraft } from './antennaDraft';
 import { createDesign } from '../designer/store';
 import { models, serverState } from '../runner/store';
@@ -14,7 +16,9 @@ import NecTransferPanel from './NecTransfer';
 export default function AntennaCalculator() {
   const [kind, setKind] = createSignal<AntennaKind>('dipole');
   const [frequency, setFrequency] = createSignal('2.45');
-  const [shortening, setShortening] = createSignal('0.95');
+  const [wireFactor, setWireFactor] = createSignal('0.95'), [loopFactor, setLoopFactor] = createSignal('1');
+  const shortening = () => kind() === 'quad' ? loopFactor() : wireFactor();
+  const setShortening = (value: string) => kind() === 'quad' ? setLoopFactor(value) : setWireFactor(value);
   const [epsilon, setEpsilon] = createSignal('4.3');
   const [height, setHeight] = createSignal('1.6');
   const [message, setMessage] = createSignal('');
@@ -24,13 +28,14 @@ export default function AntennaCalculator() {
   const input = (): CalculatorInput => ({ kind: kind(), frequencyGHz: number(frequency()), shortening: number(shortening()), epsilonR: number(epsilon()), heightMm: number(height()) });
   const result = createMemo(() => antennaDimensions(input()));
   const dimensions = () => { const r = result(); return r.ok ? r.dimensions : undefined; };
-  const error = () => { const r = result(); return r.ok ? '' : t(`antennaCalc.error.${r.error}`); };
+  const error = () => { const r = result(); return r.ok ? '' : t(r.error === 'shortening' && kind() === 'quad' ? 'antennaCalc.loopFactorError' : `antennaCalc.error.${r.error}`); };
   const invalid = (field: string) => { const r = result(); return !r.ok && r.error === field; };
   const update = (setter: (value: string) => void, text: string) => { setter(text); setMessage(''); };
   const format = (n: number | undefined) => n === undefined ? '' : Number(n.toPrecision(7)).toString();
   const lengthLabel = () => {
     const k = kind();
-    if (k === 'dipole' || k === 'folded_dipole') return 'antennaCalc.totalLength';
+    if (k === 'quad') return 'antennaCalc.perimeter';
+    if (k === 'dipole' || k === 'ocf' || k === 'folded_dipole') return 'antennaCalc.totalLength';
     if (k === 'ground_plane') return 'antennaCalc.radiator';
     if (k === 'yagi') return 'antennaCalc.driven';
     return 'antennaCalc.length';
@@ -61,6 +66,8 @@ export default function AntennaCalculator() {
       <div class="antenna-calc-inputs">
         <label>{t('antennaCalc.kind')}<select class="rp-input" value={kind()} onChange={e => { setKind(e.currentTarget.value as AntennaKind); setMessage(''); }}>
           <option value="dipole">{t('antennaCalc.dipole')}</option>
+          <option value="ocf">{t('antennaCalc.ocf')}</option>
+          <option value="quad">{t('antennaCalc.quad')}</option>
           <option value="folded_dipole">{t('antennaCalc.folded_dipole')}</option>
           <option value="monopole">{t('antennaCalc.monopole')}</option>
           <option value="ground_plane">{t('antennaCalc.ground_plane')}</option>
@@ -72,7 +79,7 @@ export default function AntennaCalculator() {
           <label>{t('antennaCalc.epsilon')}<NumberField class="rp-input" value={epsilon()} min="1" max="20" step="0.1" aria-invalid={invalid('substrate')} aria-describedby="antenna-calc-error" onInput={e => update(setEpsilon, e.currentTarget.value)} /></label>
           <label>{t('antennaCalc.height')}<NumberField class="rp-input" value={height()} min="0" step="0.1" aria-invalid={invalid('substrate') || invalid('thickness')} aria-describedby="antenna-calc-error" onInput={e => update(setHeight, e.currentTarget.value)} /></label>
         </>}>
-          <label>{t('antennaCalc.shortening')}<NumberField class="rp-input" value={shortening()} min="0.5" max="1" step="0.01" aria-invalid={invalid('shortening')} aria-describedby="antenna-calc-error" onInput={e => update(setShortening, e.currentTarget.value)} /></label>
+          <label>{t(kind()==='quad' ? 'antennaCalc.loopFactor' : 'antennaCalc.shortening')}<NumberField class="rp-input" value={shortening()} min="0.5" max={maxLengthFactor(kind())} step="0.01" aria-invalid={invalid('shortening')} aria-describedby="antenna-calc-error" onInput={e => update(setShortening, e.currentTarget.value)} /></label>
         </Show>
       </div>
       <div>
@@ -82,6 +89,8 @@ export default function AntennaCalculator() {
             <dt>{t('antennaCalc.wavelength')}</dt><dd>{format(d().wavelengthMm)} mm</dd>
             <Show when={d().reflectorMm !== undefined}><dt>{t('antennaCalc.reflector')}</dt><dd>{format(d().reflectorMm)} mm</dd></Show>
             <dt>{t(lengthLabel())}</dt><dd>{format(d().lengthMm)} mm</dd>
+            <Show when={d().shortArmMm !== undefined}><dt>{t('antennaCalc.shortArm')}</dt><dd>{format(d().shortArmMm)} mm</dd><dt>{t('antennaCalc.longArm')}</dt><dd>{format(d().longArmMm)} mm</dd></Show>
+            <Show when={d().sideMm !== undefined}><dt>{t('antennaCalc.side')}</dt><dd>{format(d().sideMm)} mm</dd></Show>
             <Show when={d().armMm !== undefined}><dt>{t('antennaCalc.arm')}</dt><dd>{format(d().armMm)} mm</dd></Show>
             <Show when={d().spacingMm !== undefined}><dt>{t('antennaCalc.spacing')}</dt><dd>{format(d().spacingMm)} mm</dd><dt>{t('antennaCalc.nominalImpedance')}</dt><dd>{t('antennaCalc.foldedImpedanceValue')}</dd></Show>
             <Show when={d().radialMm !== undefined}><dt>{t('antennaCalc.radial')}</dt><dd>{format(d().radialMm)} mm</dd></Show>
@@ -98,6 +107,9 @@ export default function AntennaCalculator() {
     </div>
     <p class="note">{t(`antennaCalc.draft.${kind()}`)} {serverState() !== 'online' ? t('antennaCalc.needsServer') : ''}</p>
     <p class="note" role="status">{message()}</p>
-    <NecTransferPanel dipole={kind()==='dipole' && dimensions() ? {lengthMm:dimensions()!.lengthMm,frequencyGHz:input().frequencyGHz} : undefined} />
+    <Show when={result().ok}>
+      <AntennaTuning input={input()} apply={k => { setShortening(String(k)); setMessage(t('antennaCalc.trimApplied')); }} />
+    </Show>
+    <NecTransferPanel starter={supportsWire(kind()) && result().ok ? input() : undefined} />
   </details>;
 }

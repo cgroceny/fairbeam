@@ -30,9 +30,22 @@ strip dipole example is not an equivalent round-wire model.
 ## Import and edit a numeric deck
 
 On Start, open **Antenna starting dimensions → NEC wire model**. Create a
-separate round-wire dipole from the estimated length, or select a UTF-8 NEC
-file. Set the reference resistance explicitly; NEC cards do not store the S11
-reference. The run server validates the geometry without starting a solver,
+separate round-wire model from compatible starting dimensions, or select a
+UTF-8 NEC file. The supported starters are the dipole, off-center-fed dipole,
+folded dipole, square loop, 3-element Yagi-Uda and vertical with four radial
+wires. The solid-ground monopole and patch need materials or surfaces outside
+the supported subset.
+
+Choose the wire radius and an odd segment count on the fed wire. Other wires
+use the closest integer count for similar segment lengths, with a minimum of
+one. The source drives wire 1 at its middle segment. For the off-center-fed
+dipole, a second collinear wire extends the long arm. For the vertical with
+radials, the source instead drives the first segment above the hub. The source
+position then depends on the segment length. The optional 21-point sweep
+covers 90% to 110% of the target frequency in 1% steps. All limits above
+apply to the complete model and frequency range.
+
+Choose a reference resistance for S11 because NEC cards do not store it. The run server validates the geometry without starting a solver,
 creating a Design, or writing to the workspace.
 
 Review the stored frequencies, source wire/segment and all wire endpoints.

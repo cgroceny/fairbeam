@@ -1,7 +1,7 @@
 import type { Design, DesignParam } from '../designer/types';
 import { antennaDimensions, type AntennaKind, type CalculatorInput } from './antennaDimensions.ts';
 
-const KINDS: readonly AntennaKind[] = ['dipole', 'folded_dipole', 'monopole', 'ground_plane', 'yagi', 'patch'];
+const KINDS: readonly AntennaKind[] = ['dipole', 'folded_dipole', 'monopole', 'ground_plane', 'ocf', 'quad', 'yagi', 'patch'];
 
 /** Editable starting geometry, not a solved or matched antenna. All stored units are mm/GHz. */
 export function antennaDraft(input: CalculatorInput, id: string, name: string): Design {
@@ -33,6 +33,17 @@ export function antennaDraft(input: CalculatorInput, id: string, name: string): 
       {name:'patch',material:'pec',primitives:[{kind:'box',start:['-L/2','-W/2','h'],stop:['L/2','W/2','h']}]});
     design.ports.push({type:'lumped',number:1,R:50,start:['feed_x','-feed_w/2',0],stop:['feed_x','feed_w/2','h'],direction:'z'});
     design.model.description += ' Lossless substrate, finite PEC ground, and an editable probe at L/3 are layout choices; the feed is not matched.';
+  } else if (input.kind === 'quad') {
+    design.params.push(param('k',input.shortening,''),param('L','k*lam'),param('side','L/4'),
+      param('w','lam/125'),param('g','lam/125'),param('outer','(side+w)/2'),param('inner','(side-w)/2'));
+    design.parts.push({name:'loop',material:'pec',primitives:[
+      {kind:'box',start:['-outer',0,'-inner'],stop:['-inner',0,'-g/2']},
+      {kind:'box',start:['-outer',0,'g/2'],stop:['-inner',0,'inner']},
+      {kind:'box',start:['inner',0,'-inner'],stop:['outer',0,'inner']},
+      {kind:'box',start:['-outer',0,'inner'],stop:['outer',0,'outer']},
+      {kind:'box',start:['-outer',0,'-outer'],stop:['outer',0,'-inner']} ]});
+    design.ports.push({type:'lumped',number:1,R:50,start:['-outer',0,'-g/2'],stop:['-inner',0,'g/2'],direction:'z'});
+    design.model.description += ' Single square PEC strip loop. The centerline perimeter includes the gap across the unmatched 50 ohm discrete port.';
   } else if (input.kind === 'folded_dipole') {
     design.params.push(param('k',input.shortening,''),param('k_s',0.01,''),
       param('L','k*lam/2'),param('s','k_s*lam'),param('w','s/3'),param('g','lam/125'));
@@ -74,12 +85,17 @@ export function antennaDraft(input: CalculatorInput, id: string, name: string): 
     design.ports.push({type:'lumped',number:1,R:50,start:['-w/2',0,'-g/2'],stop:['w/2',0,'g/2'],direction:'z'});
     design.model.description += ' Three-element free-space PEC strip Yagi-Uda along +x (reflector, split driven dipole with an unmatched 50 ohm discrete port, and director).';
   } else {
-    design.params.push(param('k',input.shortening,''),param('L',input.kind==='dipole'?'k*lam/2':'k*lam/4'),
+    design.params.push(param('k',input.shortening,''),param('L',input.kind==='monopole'?'k*lam/4':'k*lam/2'),
       param('w','lam/125'),param('g','lam/125'));
-    if (input.kind === 'dipole') {
+    if (input.kind === 'dipole' || input.kind === 'ocf') {
+      const offset = input.kind === 'ocf';
+      if (offset) {
+        design.params.push(param('feed_fraction',1/3,''));
+        design.model.description += ' The adjustable feed divides the dipole into unequal arms. No balun or feed line is modeled.';
+      }
       design.parts.push({name:'arms',material:'pec',primitives:[
-        {kind:'box',start:['-w/2',0,'g/2'],stop:['w/2',0,'L/2']},
-        {kind:'box',start:['-w/2',0,'-L/2'],stop:['w/2',0,'-g/2']}]});
+        {kind:'box',start:['-w/2',0,'g/2'],stop:['w/2',0,offset?'L*(1-feed_fraction)':'L/2']},
+        {kind:'box',start:['-w/2',0,offset?'-L*feed_fraction':'-L/2'],stop:['w/2',0,'-g/2']}]});
       design.ports.push({type:'lumped',number:1,R:50,start:['-w/2',0,'-g/2'],stop:['w/2',0,'g/2'],direction:'z'});
     } else {
       design.params.push(param('G','0.8*lam'));
