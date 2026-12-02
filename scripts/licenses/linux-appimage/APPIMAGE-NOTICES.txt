@@ -416,8 +416,8 @@ libdeflate0:amd64 1.19-1build1.1 (amd64)
   /usr/share/doc/libdeflate0/copyright
     d042743cecafae11357a53f0b5ecd20d3d99fba1be62812836f9c8cc6775e61a
 
-libdw1t64:amd64 0.190-1.1ubuntu0.1 (amd64)
-  Source package elfutils 0.190-1.1ubuntu0.1 (elfutils_0.190-1.1ubuntu0.1.dsc)
+libdw1t64:amd64 0.190-1.1ubuntu0.2 (amd64)
+  Source package elfutils 0.190-1.1ubuntu0.2 (elfutils_0.190-1.1ubuntu0.2.dsc)
   /usr/share/common-licenses/GFDL-1.3
     110535522396708cea37c72a802c5e7e81391139f5f7985631c93ef242b206a4
   /usr/share/common-licenses/GPL-2
@@ -431,8 +431,8 @@ libdw1t64:amd64 0.190-1.1ubuntu0.1 (amd64)
   /usr/share/doc/libdw1t64/copyright
     657e078ed1e718b57ca839cdc38bb93196a0009488bea43cd0f429e7531530fa
 
-libelf1t64:amd64 0.190-1.1ubuntu0.1 (amd64)
-  Source package elfutils 0.190-1.1ubuntu0.1 (elfutils_0.190-1.1ubuntu0.1.dsc)
+libelf1t64:amd64 0.190-1.1ubuntu0.2 (amd64)
+  Source package elfutils 0.190-1.1ubuntu0.2 (elfutils_0.190-1.1ubuntu0.2.dsc)
   /usr/share/common-licenses/GFDL-1.3
     110535522396708cea37c72a802c5e7e81391139f5f7985631c93ef242b206a4
   /usr/share/common-licenses/GPL-2
@@ -608,8 +608,8 @@ libgstreamer-plugins-base1.0-0:amd64 1.24.2-1ubuntu0.7 (amd64)
   /usr/share/doc/libgstreamer-plugins-base1.0-0/copyright
     1562456a438eb6d92bd04548bc136c5459edc486eea33230470a2ca13c18a9ed
 
-libgstreamer1.0-0:amd64 1.24.2-1ubuntu0.1 (amd64)
-  Source package gstreamer1.0 1.24.2-1ubuntu0.1 (gstreamer1.0_1.24.2-1ubuntu0.1.dsc)
+libgstreamer1.0-0:amd64 1.24.2-1ubuntu0.2 (amd64)
+  Source package gstreamer1.0 1.24.2-1ubuntu0.2 (gstreamer1.0_1.24.2-1ubuntu0.2.dsc)
   /usr/share/common-licenses/LGPL
     e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118
   /usr/share/doc/libgstreamer1.0-0/copyright
@@ -1012,8 +1012,8 @@ libsqlite3-0:amd64 3.45.1-1ubuntu2.11 (amd64)
   /usr/share/doc/libsqlite3-0/copyright
     78e9df8f8153c91c762ec970b82d224ac4d30f05aa7773e7e17e268141e53873
 
-libsystemd0:amd64 255.4-1ubuntu8.17 (amd64)
-  Source package systemd 255.4-1ubuntu8.17 (systemd_255.4-1ubuntu8.17.dsc)
+libsystemd0:amd64 255.4-1ubuntu8.18 (amd64)
+  Source package systemd 255.4-1ubuntu8.18 (systemd_255.4-1ubuntu8.18.dsc)
   /usr/share/common-licenses/CC0-1.0
     a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499
   /usr/share/common-licenses/GPL-2
@@ -1050,8 +1050,8 @@ libtiff6:amd64 4.5.1+git230720-4ubuntu2.6 (amd64)
   /usr/share/doc/libtiff6/copyright
     d73e31b03a0d7a515851601c19fee5792c7db03a312efacae146ddf9c91f86f1
 
-libudev1:amd64 255.4-1ubuntu8.17 (amd64)
-  Source package systemd 255.4-1ubuntu8.17 (systemd_255.4-1ubuntu8.17.dsc)
+libudev1:amd64 255.4-1ubuntu8.18 (amd64)
+  Source package systemd 255.4-1ubuntu8.18 (systemd_255.4-1ubuntu8.18.dsc)
   /usr/share/common-licenses/CC0-1.0
     a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499
   /usr/share/common-licenses/GPL-2

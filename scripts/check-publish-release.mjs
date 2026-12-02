@@ -181,6 +181,28 @@ fixture("incomplete Linux coverage or a staged file collision blocks all writes"
   assert.ok(state.calls.every(call => call[1] === "view"));
 });
 
+fixture("previews stay unpublished until all files upload, and never become Latest", ({ asset }) => {
+  const preview = "9.9.9-preview.1", app = asset("preview.AppImage");
+  writeFileSync("package.json", JSON.stringify({ version: preview }));
+  const args = ["--version", preview, "--asset", `linux-x86_64=${app.file}`, "--file", sources];
+  const commands = [];
+  let interrupt = true;
+  const deps = { ...remote().dependencies, runGh(cmd) {
+    commands.push(cmd);
+    if (cmd[1] === "upload" && interrupt) throw new Error("interrupted");
+    return {status: cmd[1] === "view" ? 1 : 0};
+  }};
+  assert.throws(() => publishRelease(args, deps), /require --latest=false/);
+  assert.equal(commands.length, 0);
+  args.push("--latest=false");
+  assert.throws(() => publishRelease(args, deps), /interrupted/);
+  assert.equal(commands.at(-1)[1], "upload");
+  assert.ok(commands[1].includes("--draft") && commands[1].includes("--prerelease"));
+  interrupt = false;
+  publishRelease(args, deps);
+  assert.deepEqual(commands.at(-1).slice(-3), ["--draft=false", "--prerelease", "--latest=false"]);
+});
+
 fixture("missing Linux signature blocks upload", ({ asset }) => {
   const app = asset("unsigned.AppImage", null), state = remote();
   assert.throws(() => publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`], state.dependencies), /Missing signature/);

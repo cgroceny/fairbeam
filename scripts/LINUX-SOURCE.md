@@ -166,6 +166,9 @@ Put your patch in `patches/libfuse/local.diff`. In
 `scripts/common/install-dependencies.sh`, after the existing mount patch
 and before `mkdir build`, add `patch -p1 < /tmp/patches/libfuse/local.diff`.
 This applies your changes to the patched tree before Meson builds libfuse.
+In a rootless build container, add `-Duseroot=false` to `meson setup` in
+that script to skip device creation and privileged installation of the mount
+helper. The runtime only needs the static library and headers.
 
 The original [upstream build](https://github.com/AppImage/type2-runtime/actions/runs/39320578745/job/118293253809)
 used Alpine 3.21 with image digest
@@ -189,6 +192,13 @@ Use an x86-64 `appimagetool` and set the extracted tree path as appropriate.
 Test the new image on a FUSE-capable desktop to exercise the recompiled
 library. The official update signature covers only the original image.
 
+A local test used these helper sources in an unprivileged Alpine 3.21.10
+container under WSL. The modified `fuse_kern_mount` printed a diagnostic
+while mounting a one-file test image. Its launcher ran on a FUSE filesystem
+and exited successfully despite a warning about finding a mount helper.
+This test used newer musl, zlib and zstd packages from Alpine and a private
+mount namespace. It did not test Docker, appimagetool or the Fairbeam GUI.
+
 ## Recreate the source archive
 
 From the matching checkout, run the following with the three directories from
@@ -207,8 +217,8 @@ use `git archive --format=tar.gz --prefix=NAME-REVISION/ REVISION`. The
 packer checks archived files against the locked bytes. Compression tools or
 upstream hosting can produce different bytes for identical trees.
 
-The source archive has deterministic metadata. These rebuild instructions
-have not been verified in a clean environment. Compiler versions, system
+The source archive has deterministic metadata. A full rebuild from these
+instructions remains unverified. Compiler versions, system
 packages, Git metadata, paths and timestamps can change the resulting binaries.
 This archive excludes the full toolchain, separate Python downloads and
 Fairbeam's own application source. Before distributing any new binary, compare

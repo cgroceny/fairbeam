@@ -52,6 +52,8 @@ function parseArguments(argv) {
   }
   if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(options.version ?? "")) throw new Error("--version must be semantic, e.g. 0.2.1");
   if (!options.assets.length && !options.files.length && !options.notesFile) throw new Error("Nothing to publish");
+  options.prerelease = options.version.includes("-");
+  if (options.prerelease && options.latest) throw new Error("Prereleases require --latest=false");
   return options;
 }
 
@@ -180,18 +182,22 @@ export function publishRelease(argv, {
     writeFileSync(join(stage, "SHA256SUMS.txt"), `${sums}\n`);
     uploads.push(join(stage, "latest.json"), join(stage, "SHA256SUMS.txt"));
 
-    const plan = { repo: options.repo, tag, exists, latest: exists ? "unchanged" : options.latest, platforms: Object.keys(manifest.platforms), update_notes: manifest.notes, uploads: uploads.map(path => basename(path)) };
+    const plan = { repo: options.repo, tag, exists, latest: exists ? "unchanged" : options.latest, prerelease: options.prerelease, platforms: Object.keys(manifest.platforms), update_notes: manifest.notes, uploads: uploads.map(path => basename(path)) };
     log(JSON.stringify(plan, null, 2));
     if (options.dryRun) return plan;
 
     if (!exists) {
       const notesPath = join(stage, "notes.md");
       writeFileSync(notesPath, notes ?? `Fairbeam ${options.version}`);
-      runGh(["release", "create", tag, "-R", options.repo, "--title", `Fairbeam ${options.version}`, "--notes-file", notesPath, options.latest ? "--latest" : "--latest=false"]);
+      runGh(["release", "create", tag, "-R", options.repo, "--title", `Fairbeam ${options.version}`, "--notes-file", notesPath, options.latest ? "--latest" : "--latest=false",
+        ...(options.prerelease ? ["--prerelease", "--draft"] : [])]);
     } else if (notes !== undefined) {
       runGh(["release", "edit", tag, "-R", options.repo, "--notes-file", options.notesFile]);
     }
     runGh(["release", "upload", tag, "-R", options.repo, "--clobber", ...uploads]);
+    if (!exists && options.prerelease) {
+      runGh(["release", "edit", tag, "-R", options.repo, "--draft=false", "--prerelease", "--latest=false"]);
+    }
     log(`Published ${downloadBase.replace("/download/", "/tag/")}`);
     return plan;
   } finally {
