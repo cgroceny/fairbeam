@@ -1,9 +1,12 @@
 /** Starting dimensions, not simulated performance. See docs/ANTENNA-CALCULATOR.md. */
-export type AntennaKind = 'dipole' | 'folded_dipole' | 'monopole' | 'ground_plane' | 'yagi' | 'patch';
+export type AntennaKind = 'dipole' | 'folded_dipole' | 'monopole' | 'ground_plane' | 'ocf' | 'quad' | 'yagi' | 'patch';
 export interface CalculatorInput { kind: AntennaKind; frequencyGHz: number; shortening: number; epsilonR: number; heightMm: number }
 export interface AntennaDimensions {
   wavelengthMm: number;
   lengthMm: number;
+  shortArmMm?: number;
+  longArmMm?: number;
+  sideMm?: number;
   armMm?: number;
   spacingMm?: number;
   radialMm?: number;
@@ -21,6 +24,8 @@ export type CalculatorResult = { ok: true; dimensions: AntennaDimensions } | { o
 
 const ASSUMPTIONS: Record<AntennaKind, string> = {
   dipole: 'Free-space half-wave total length; shortening factor explicitly selected; feed gap not included.',
+  ocf: 'Half-wave dipole in free space with a feed one third of the length from one tip. Arm lengths include half of the feed gap. No balun, feed line or matching is modeled.',
+  quad: 'Single full-wave square loop in free space. Perimeter follows the conductor centerline and includes the feed gap. The length factor is an assumption.',
   folded_dipole: 'Free-space half-wave two-conductor folded loop (0.01 wavelength center spacing, ~292 ohm nominal thin-wire impedance); shortening factor explicitly selected; starting dimensions only, not simulated or matched.',
   monopole: 'Quarter-wave estimate above ideal infinite PEC ground; shortening factor explicitly selected.',
   ground_plane: 'Free-space quarter-wave vertical radiator with four horizontal quarter-wave radials; shortening factor explicitly selected; starting dimensions only, not simulated or matched to 50 ohm.',
@@ -28,12 +33,22 @@ const ASSUMPTIONS: Record<AntennaKind, string> = {
   patch: 'Thin uniform substrate; rectangular TM10 transmission-line estimate; feed and finite ground not solved.',
 };
 
+export const maxLengthFactor = (kind: AntennaKind) => kind === 'quad' ? 1.1 : 1;
+
 export function antennaDimensions(input: CalculatorInput): CalculatorResult {
   const { kind, frequencyGHz: f, shortening: k, epsilonR: er, heightMm: h } = input;
   if (!Number.isFinite(f) || f < 0.000001 || f > 1000) return { ok: false, error: 'frequency' };
   const wavelengthMm = 299.792458 / f;
   if (kind !== 'patch') {
-    if (!Number.isFinite(k) || k < .5 || k > 1) return { ok: false, error: 'shortening' };
+    if (!Number.isFinite(k) || k < .5 || k > maxLengthFactor(kind)) return { ok: false, error: 'shortening' };
+    if (kind === 'ocf') {
+      const lengthMm = wavelengthMm * k / 2;
+      return { ok: true, dimensions: { wavelengthMm, lengthMm, shortArmMm: lengthMm / 3, longArmMm: 2 * lengthMm / 3 } };
+    }
+    if (kind === 'quad') {
+      const lengthMm = wavelengthMm * k;
+      return { ok: true, dimensions: { wavelengthMm, lengthMm, sideMm: lengthMm / 4 } };
+    }
     if (kind === 'dipole') {
       const lengthMm = wavelengthMm * k / 2;
       return { ok: true, dimensions: { wavelengthMm, lengthMm, armMm: lengthMm / 2 } };

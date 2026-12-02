@@ -4,13 +4,16 @@ import { t } from '../i18n';
 import { saveDownload, downloadMessage } from '../lib/download';
 import { api, type NecTransfer, type NecTransferInput } from '../runner/api';
 import { serverState } from '../runner/store';
+import type { CalculatorInput } from './antennaDimensions';
+import { antennaWire } from './antennaWire';
 
 const wireLabels = ['necTransfer.segments', 'necTransfer.x1', 'necTransfer.y1', 'necTransfer.z1',
   'necTransfer.x2', 'necTransfer.y2', 'necTransfer.z2', 'necTransfer.radius'];
 const exportLabels = { deck: 'necTransfer.export.deck', model: 'necTransfer.export.model', record: 'necTransfer.export.record' };
 
 /** An explicit round-wire model, never an implicit conversion of a strip/solid Design. */
-export default function NecTransferPanel(props: { dipole?: { lengthMm: number; frequencyGHz: number } }) {
+export default function NecTransferPanel(props: { starter?: CalculatorInput }) {
+  const [sweep, setSweep] = createSignal(false);
   const [radius, setRadius] = createSignal('0.05'), [segments, setSegments] = createSignal('31');
   const [reference, setReference] = createSignal('50');
   const [result, setResult] = createSignal<NecTransfer | null>(null), [page, setPage] = createSignal(0);
@@ -23,8 +26,8 @@ export default function NecTransferPanel(props: { dipole?: { lengthMm: number; f
   createEffect(() => { if (serverState() !== 'online') invalidate(); });
   const number = (value: string) => value.trim() === '' ? NaN : Number(value);
   const referenceValid = () => Number.isFinite(number(reference())) && number(reference()) > 0;
-  const canCreate = () => !!props.dipole && referenceValid() && Number.isFinite(number(radius())) && number(radius()) > 0
-    && Number.isInteger(number(segments())) && number(segments()) >= 3 && number(segments()) <= 399 && number(segments()) % 2 === 1;
+  const candidate = createMemo(() => props.starter && antennaWire(props.starter,
+    number(radius()), number(segments()), number(reference()), sweep()));
   const visible = createMemo(() => result()?.model.wires.slice(page()*25, (page()+1)*25) ?? []);
   const request = async (body: NecTransferInput, token = ++generation) => {
     controller?.abort(); const abort = new AbortController();controller=abort;
@@ -37,10 +40,8 @@ export default function NecTransferPanel(props: { dipole?: { lengthMm: number; f
     } finally { if (token === generation) { setBusy(false);controller=undefined; } }
   };
   const create = () => {
-    if (!canCreate() || busy() || serverState() !== 'online') return;
-    const dipole=props.dipole!;
-    void request({dipole:{length_mm:dipole.lengthMm,radius_mm:number(radius()),segments:number(segments()),
-      frequency_ghz:[dipole.frequencyGHz],reference_ohm:number(reference())}});
+    const body = candidate();
+    if (body && !busy() && serverState() === 'online') void request(body);
   };
   const importFile = async (file: File | undefined) => {
     if (!file || !referenceValid() || serverState() !== 'online') return;
@@ -79,13 +80,17 @@ export default function NecTransferPanel(props: { dipole?: { lengthMm: number; f
     <p class="note">{t('necTransfer.scope')}</p>
     <div class="antenna-calc-inputs nec-transfer-inputs">
       <label>{t('necTransfer.reference')}<NumberField class="rp-input" value={reference()} disabled={busy()} onInput={e=>setReference(e.currentTarget.value)} /></label>
-      <Show when={props.dipole}>
+      <Show when={props.starter}>
         <label>{t('necTransfer.radius')}<NumberField class="rp-input" value={radius()} disabled={busy()} onInput={e=>setRadius(e.currentTarget.value)} /></label>
-        <label>{t('necTransfer.segments')}<NumberField class="rp-input" value={segments()} disabled={busy()} onInput={e=>setSegments(e.currentTarget.value)} /></label>
+        <label>{t('necTransfer.drivenSegments')}<NumberField class="rp-input" value={segments()} disabled={busy()} onInput={e=>setSegments(e.currentTarget.value)} /></label>
       </Show>
     </div>
+    <Show when={props.starter}>
+      <label><input type="checkbox" checked={sweep()} disabled={busy()} onChange={e=>setSweep(e.currentTarget.checked)} /> {t('necTransfer.sweep')}</label>
+      <p class="note">{t('necTransfer.wireSource')}</p>
+    </Show>
     <div class="antenna-calc-actions">
-      <Show when={props.dipole}><button type="button" class="btn" data-testid="nec-create" disabled={!canCreate() || busy() || editing() !== null || serverState() !== 'online'} onClick={create}>{t('necTransfer.create')}</button></Show>
+      <Show when={props.starter}><button type="button" class="btn" data-testid="nec-create" disabled={!candidate() || busy() || editing() !== null || serverState() !== 'online'} onClick={create}>{t('necTransfer.create')}</button></Show>
       <button type="button" class="btn" data-testid="nec-import" disabled={!referenceValid() || busy() || editing() !== null || serverState() !== 'online'} onClick={()=>picker.click()}>{t('necTransfer.import')}</button>
       <input ref={picker} type="file" accept=".nec,.txt" hidden onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void importFile(file);}} />
     </div>
