@@ -1,28 +1,52 @@
 # Linux'ta Fairbeam
 
-Aşağıdaki kaynak kod iş akışı CPU openEMS çözücüsünü, Python sunucusunu ve görüntüleyiciyi yerel
-tarayıcıda çalıştırır. Ayrı masaüstü iş akışı artık AppImage sürüm yapılandırmasını ve yönetilen
-Linux çalışma ortamını içerir. Bu eklemeler henüz herkese açık bir Linux sürümü değildir:
-sabitlenmiş yerel paket adresi **yayımlanmamıştır**. AppImage'ın yerel masaüstü lisans bildirimleri
-ve karşılık gelen kaynakların saklanması eksiktir; kurulu AppImage, grafik masaüstü ve imzalı
-güncelleme doğrulamaları da tamamlanmamıştır.
+Masaüstü önizlemesi **Ubuntu 24.04 LTS x86_64** içindir. openEMS çözücüsü CPU üzerinde
+çalışır. Varsayılan misafir modunda hesap gerekmez. Sisteme Python kurmanız da gerekmez.
+İsterseniz kaynak koddan derleyip görüntüleyiciyi yerel tarayıcıda kullanabilirsiniz.
+
+## Linux önizlemesini deneyin
+
+AppImage, ayrı imza dosyası ve sağlama toplamları için
+[0.9.1-preview.1 ön sürümüne](https://github.com/ismailakdag/fairbeam-releases/releases/tag/v0.9.1-preview.1) bakın.
+**Kaynak kodunu** [v0.9.1-preview.1 etiketli Fairbeam deposundan](https://github.com/ismailakdag/fairbeam/tree/v0.9.1-preview.1)
+ve [Linux bağımlılıkları ile derleme yönergelerini içeren arşivden](https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.1-preview.1/fairbeam-linux-x86_64-sources-1.tar)
+edinebilirsiniz. Uygulamayı çalıştırmak için kaynak arşivi gerekmez.
+
+AppImage ve `SHA256SUMS.txt` dosyalarını yazma izniniz olan bir klasöre indirin.
+`sha256sum fairbeam_0.9.1-preview.1_linux-x64.AppImage` çıktısını ilgili kayıtla karşılaştırın.
+Eşleşiyorsa o klasörde aşağıdaki komutları normal kullanıcı hesabınızla çalıştırın.
+
+```bash
+chmod +x fairbeam_0.9.1-preview.1_linux-x64.AppImage
+./fairbeam_0.9.1-preview.1_linux-x64.AppImage
+```
+
+FUSE, AppImage dosyasını bağlayamazsa içeriğini geçici bir dizine çıkarıp çalıştırın.
+
+```bash
+./fairbeam_0.9.1-preview.1_linux-x64.AppImage --appimage-extract-and-run
+```
+
+İlk kurulum sırasında internet bağlantısını açık tutun. Fairbeam yönetilen çalışma ortamını
+indirir, sabitlenmiş dosyaları doğrular ve yerel sunucuyu başlatır. Misafir olarak devam edin.
+Test için projenizin bir kopyasını kullanın. Yalnızca Linux'a yönelik bu önizleme Latest,
+Windows ve macOS sürümlerini değiştirmez. Önizlemeleri elle indirin. Otomatik güncelleme
+garantisi yoktur.
 
 ## Yerel masaüstü desteğinin hazırlık durumu
 
-Aşağıdaki kaynak kod iş akışı Debian 13 x86_64 üzerinde test edilmiştir. Deneysel Tauri `.deb`
-paketi de 11 Ekim 2026'da Ubuntu 24.04 x86_64 CI üzerinde derleme ve paket içeriği denetimlerinden
-geçmiştir (kanıt aşağıdadır). 2 Aralık 2026'da yeni bir yerel paket ve sıfırdan kurulan yönetilen
-çalışma ortamı, yalıtılmış Ubuntu 24.04.5 x86_64 WSL ortamında önce yerel arşivle, sonra teste ait
-yerel HTTP uç noktasıyla doğrulanmıştır. Kaba CPU koşusu ve yerel debug AppImage derlemesi de
-geçmiştir. Bunlar ayrı kanıt kümeleridir; hiçbiri kurulu Linux grafik masaüstü veya canlı
-güncelleyici doğrulamasının geçtiğini göstermez.
+Önizlemenin yayımı için AppImage imzası, paket içeriği ve ilgili kaynak kodları doğrulanmalıdır.
+İlk kurulum herkese açık sabitlenmiş çalışma ortamını indirmeli, kısa bir CPU testi tamamlanmalı
+ve paketli GTK/WebKit arayüzü Ubuntu WSL'de Xvfb ile açılmalıdır. Xvfb sanal ekran sağlar.
+Yerel iletişim kutuları, erişilebilirlik ve imzalı sürüm yükseltmesi gerçek Ubuntu masaüstünde
+ayrıca sınanmalıdır. Dağıtım kayıtları için [#8 numaralı konuya](https://github.com/ismailakdag/fairbeam-releases/issues/8),
+kararlı sürümün değişmeyen koşulları için [yayım prosedürüne](RELEASES.md#linux-appimage-publication) bakın.
 
-| Alan | Bugün uygulanan | Linux masaüstü sürümü için eksik olan |
-| --- | --- | --- |
-| Tauri kabuğu ve paketi | Önceki Ubuntu 24.04 `.deb` paketleme denetimleri ve yerel debug AppImage derlemesi geçti. `tauri.linux.release.conf.json`, AppImage ve güncelleyici dosyalarını seçer. | Yerel masaüstü bileşenlerinin tam lisans/kaynak dökümü tamamlanmalı; imzalı sürüm AppImage'ı derlenmeli ve kurulum, açılış, iletişim kutuları ile diğer yerel masaüstü davranışları doğrulanmalıdır. |
-| İlk açılış çalışma ortamı | Linux uv/openEMS sabitlemeleri, `setup-runtime-linux.sh`, taşınabilir cp313 wheel paketleri, yerel HTTP üzerinden sıfırdan kurulum ve yalnızca uygulama yenilemesi Ubuntu WSL'de geçti. | Yerel paket yayımlanıp bağımsız olarak doğrulanmalı, ardından kurulu uygulamanın ilk açılış indirmesi ve onarımı test edilmelidir. Mevcut sabitlenmiş adres, çalışan bir herkese açık teslimin kanıtı değildir. |
-| Güncellemeler | Yayıncı, `linux-x86_64=<file.AppImage>` ve yanındaki `.sig` dosyasını kabul eder; akıştaki diğer platformları korur. | Linux AppImage/imzası yayımlanmamıştır; imza doğrulaması ve çalışma klasörünü koruyan kurulu imzalı güncelleme çalıştırılmamıştır. |
-| İsteğe bağlı oturum açma | Misafir modu varsayılandır. | İsteğe bağlı hesaplar derlemesi Apple/Windows anahtarlık arka uçlarını kullanır; Linux'taki yedek çözüm bellektedir ve oturumu kalıcı olarak saklamaz ([ACCOUNTS.md](ACCOUNTS.md)). |
+Kaynak kod iş akışı Debian 13 x86_64 üzerinde test edildi. Deneysel Tauri `.deb` paketi
+11 Ekim 2026'da Ubuntu CI paket denetimlerinden geçti. 2 Aralık'ta yönetilen çalışma ortamı,
+kaba bir CPU koşusu ve debug AppImage Ubuntu 24.04.5 WSL'de sınandı. Ayrıntılar ve sınırlar
+aşağıdadır. İsteğe bağlı hesap desteği Linux'ta oturum bilgilerini bellekte tutar
+([ACCOUNTS.md](ACCOUNTS.md)).
 
 İlk doğrulama hedefi olarak **Ubuntu 24.04 LTS x86_64** kullanın; bu, bütün Linux dağıtımlarının
 desteklendiği iddiası değildir. Ubuntu, 2029'a kadar standart destek belirtir
@@ -41,7 +65,7 @@ Linux kaynak tespiti, süreç CPU yakınlığını ve görünür cgroup v1/v2 s�
 
 Bu davranışlar [resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/fairbeam/resources.py) ve [linux_resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/fairbeam/linux_resources.py) içinde uygulanmıştır. [test_linux_resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/tests/test_linux_resources.py) ve [test_resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/tests/test_resources.py), taklit edilen yakınlık, çekirdek topolojisi ve cgroup dosya sistemi verileriyle kapsam sağlar. Bu testler gerçek bir kaynak kısıtlı konteyner çalıştırmasının kanıtı değildir. Yetki verilmiş bağlama kökünün üstündeki sınırlar görünmez; okunamayan veya bozuk kontrol değerleri uydurulmaz, bilinmiyor kabul edilir. Cgroup verisi yoksa bilinen sistem/yakınlık değerleri kullanılır; dolayısıyla kaynak korumaları gizli kısıtlar altında güvenliği garanti edemez.
 
-Kalan doğrulamalar, sırasıyla:
+Kararlı Linux sürümü için aşağıdaki koşulların tamamı sağlanmalıdır.
 
 1. Yerel paketin bağımlılıklarını, lisans metinlerini ve karşılık gelen kaynakları inceleyin;
    incelenmiş dosyaları Latest'i değiştirmeden yayımlayıp indirilen dosyayı sabitlemeyle karşılaştırın.
@@ -160,7 +184,7 @@ derlemesi değildi. Sonuç kayıtları ve günlükler Windows test bilgisayarın
 İlk paketleme denemesi Ubuntu'nun `Apache-2` ortak lisans dosyası adı nedeniyle durdu; başarılı
 paket sonuç kaydı üretmedi. Bu adın karşılığı tanındıktan sonraki paketleme çalıştırması geçti.
 `pack-after-alias-receipt.json` ve `fresh-runtime-receipt.json` bu başarılı aşamaları kaydeder.
-Yerel arşiv `--openems-archive` ile sağlandı; bu işlem yayımlanmamış GitHub adresini test etmez.
+Yerel arşiv `--openems-archive` ile sağlandı; o tarihte henüz yayımlanmamış GitHub adresi sınanmadı.
 Bu içe aktarma/paket denetimine dayanarak AppImage kurulumu, yerel arayüz, imzalı güncelleme veya
 sayısal çözücü sonucu iddia edilmez.
 
@@ -177,8 +201,8 @@ karşılaştırdı. Bu kaynak incelemesi çözücü paketini kapsar; AppImage ma
 
 Sonraki çalışma ortamı denetimi, `05e544c2e0ec2d17afaed6777de7ae1501b45e5d` kaynağını ve
 yukarıdaki güncellenmiş `1d9437f1…90f9e5` arşivini kullandı. Yalnızca test kopyasındaki yerel paket
-adresi, teste ait yerel HTTP uç noktasıyla değiştirildi; sabitlenmiş özetler değişmedi. Herkese
-açık paket adresi hâlâ yayımlanmamıştır.
+adresi, teste ait yerel HTTP uç noktasıyla değiştirildi; sabitlenmiş özetler değişmedi. Paket adresi
+2 Aralık tarihinde henüz yayımlanmamıştı.
 
 | Denetim | Kaydedilen sonuç |
 | --- | --- |
@@ -204,17 +228,19 @@ AppImage; GTK, WebKit ve GStreamer masaüstü kütüphanelerini içerir. 165 nor
 110 paketten 83'ünün tam paket/sürüm girdisi yönetilen çözücü paketi envanterinde yok. 41 typelib
 ve 37 şema dosyasının incelenmesi 18 paket daha ekledi; genişletilmiş döküm toplam 128 paketi
 tanımlıyor. Yalnızca kanıt amacıyla saklanan kopyada 101 farklı lisans metni dosyası var; bu
-döküm uygulamaya henüz eklenmedi. Sonraki çalışmada 88 tam Debian kaynak sürümü saklandı,
+döküm debug derlemesinden sonra eklendi. Sonraki çalışmada 88 tam Debian kaynak sürümü saklandı,
 201 arşiv referansı doğrulandı ve 289 kaynak dosyasının hashleri ayrıca kontrol edildi. Üç eski
 sürüm resmî Launchpad kayıtlarından alındı; bağımsız GPG doğrulaması iddia edilmiyor.
 AppRun, üretilmiş GTK kancası ve dış çalışma ortamının kaynak kimlikleri de asıl dosyalar ve
 derleme günlükleriyle eşleştirildi. Günlükler, üst projenin toplu bildiriminde bulunmayan mimalloc
-dahil altı statik bağımlılığı tanımlıyor. Bildirimleri uygulamaya eklemek, yardımcı bağımlılıkların
-kaynaklarını saklamak, üretilmiş dosyaların kapsamını tamamlamak ve son derlemeyi doğrulamak
-hâlâ yayım öncesi engeldir. Rust bağımlılık bildirimleri ve çözücü paketinin kaynak incelemesi
-bu kapsamı doğrulamaz.
-[Linux sürüm issue'su #8](https://github.com/ismailakdag/fairbeam-releases/issues/8), bu envanter
-dahil sürüm doğrulamaları tamamlanana kadar açık kalır.
+dahil altı statik bağımlılığı tanımlıyor. 3 Aralık tarihli envanter, güncellenen elfutils,
+GStreamer ve systemd paketlerini içerir. Linux'a özel bildirimde 128 Ubuntu paketi ve dokuz
+yardımcı bileşen için 237 ayrı metin vardır. Her derlemede `scripts/check-linux-appimage.py`,
+paketten çıkarılan masaüstü dosyalarını, sembolik bağlantıların hedeflerini, dış çalışma
+ortamını ve gömülü kaynakları incelenmiş envanterle ve depodaki dosyalarla karşılaştırır.
+Yeniden derlemede Fairbeam yürütülebilir dosyasının değişmesine izin verir ve çalışma
+ortamındaki 16 baytlık özet alanını maskeler. Bu denetim, ikili dosyanın bire bir yeniden
+üretilebildiğini kanıtlamaz.
 
 ## Deneysel masaüstü paketi derleme
 
@@ -222,8 +248,7 @@ dahil sürüm doğrulamaları tamamlanana kadar açık kalır.
 seçer. Mevcut uygulama kimliğini, sürümünü ve kaynaklarını korur; güncelleyici dosyası üretimini
 kapatır. Bu hâlâ imzasız geliştirici paketidir; AppImage güncelleme yolu değildir. Aşağıdaki
 tarihsel paket **harici openEMS Python ortamı** kullanmıştır. Güncel derlemeler yeni Linux
-yönetilen çalışma ortamı kaynaklarını devralır; ancak yayımlanmamış paket, herkese açık ilk açılış
-indirmesini engeller. Ayrı AppImage yolu için `tauri.linux.release.conf.json` kullanın; bu deneysel
+yönetilen çalışma ortamı kaynaklarını devralır. Önceki paketle bu kurulum yolu sınanmadı. Ayrı AppImage yolu için `tauri.linux.release.conf.json` kullanın; bu deneysel
 Debian yapılandırmasını `tauri.release.conf.json` ile birleştirmeyin.
 
 Ubuntu 24.04 x86_64 üzerinde Rust ve [Tauri Linux gereksinimlerini](https://v2.tauri.app/start/prerequisites/) (WebKitGTK 4.1, GTK 3, OpenSSL, libxdo, Ayatana AppIndicator ve librsvg geliştirme paketleri), ayrıca `pkg-config` ve `patchelf` kurun. Kaynak kopyasında:
@@ -406,4 +431,4 @@ Son yeni kurulan çalışma ortamı aynı testi 14,9 saniyede tekrarlamış, 7,2
 
 Doğrudan içe aktarmalar ve geometri dışa aktarımı da geçmiştir. Varsayılan mesh sınırıyla tam Python test paketi 146,3 saniyede 799 testi tamamlamıştır: 778 başarılı, 20 atlandı, bir başarısız. Analitik dipol testi `DipoleTest.test_moment_method_reference`, beklenen 2,42–2,47 GHz aralığının dışında, yaklaşık 2,53 GHz'de rezonans öngörmektedir; MoM matrisi sayısal olarak tam ranklı değildir (2,44 GHz'de 100 üzerinden 99). Bu hata tarihsel kaynak sürümünde çözülmemişti. Sonraki Hallen düzeltmesi ve tam Windows/Linux testleri yukarıda kayıtlıdır; önceki çalıştırmanın sonucunu değiştirmez.
 
-Elle çalıştırılan tarayıcı test düzeneği ve `npm run check:scenarios -- --skip-run` bu yapılandırmada tarayıcı başlatamamıştır; dolayısıyla uygulama tarayıcı doğrulamaları, grafik etkileşim veya WebGL çizimi için başarılı sonuç iddiası yoktur. 30 Eylül kaynak çalıştırmasında yerel Tauri paketlemesi test edilmemiştir; yukarıdaki daha sonraki Ubuntu CI paketleme kanıtı ayrıdır. GPU hızlandırması, kurulu masaüstü davranışı, diğer Linux dağıtımları/mimarileri ve resmi Linux sürüm dağıtımı hâlâ doğrulanmamıştır.
+Elle çalıştırılan tarayıcı test düzeneği ve `npm run check:scenarios -- --skip-run` bu yapılandırmada tarayıcı başlatamamıştır; dolayısıyla uygulama tarayıcı doğrulamaları, grafik etkileşim veya WebGL çizimi için başarılı sonuç iddiası yoktur. 30 Eylül kaynak çalıştırmasında yerel Tauri paketlemesi test edilmemiştir; yukarıdaki daha sonraki Ubuntu CI paketleme kanıtı ayrıdır. GPU hızlandırması, kurulu masaüstü davranışı, diğer Linux dağıtımları/mimarileri ve resmî Linux sürüm dağıtımı o testin kapsamı dışındaydı.

@@ -1,27 +1,51 @@
 # Fairbeam on Linux
 
-The source workflow below runs the CPU openEMS solver, Python server and viewer in a local
-browser. A separate desktop workflow now includes an AppImage release configuration and a
-managed Linux runtime. These additions are not yet a public Linux release: the pinned native
-pack URL is **unpublished**. The AppImage's native desktop notices and corresponding-source
-retention are incomplete; installed AppImage, graphical desktop and signed-update qualification
-also remain outstanding.
+The desktop preview targets **Ubuntu 24.04 LTS x86_64**. It runs openEMS on the CPU
+and defaults to guest mode. No account or system Python is required. You can also build
+from source and use the viewer in a local browser.
+
+## Try the Linux preview
+
+Check the [0.9.1-preview.1 prerelease](https://github.com/ismailakdag/fairbeam-releases/releases/tag/v0.9.1-preview.1)
+for the AppImage, detached signature and checksums. **Source downloads** include
+[Fairbeam at v0.9.1-preview.1](https://github.com/ismailakdag/fairbeam/tree/v0.9.1-preview.1)
+and the [Linux dependency sources and build instructions](https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.1-preview.1/fairbeam-linux-x86_64-sources-1.tar).
+The source archive is optional for running the app.
+
+Download the AppImage and `SHA256SUMS.txt` into a writable folder. Compare the output
+of `sha256sum fairbeam_0.9.1-preview.1_linux-x64.AppImage` with the matching entry.
+If it matches, run these commands in that folder as your regular user.
+
+```bash
+chmod +x fairbeam_0.9.1-preview.1_linux-x64.AppImage
+./fairbeam_0.9.1-preview.1_linux-x64.AppImage
+```
+
+If FUSE cannot mount the AppImage, run it from a temporary extracted copy.
+
+```bash
+./fairbeam_0.9.1-preview.1_linux-x64.AppImage --appimage-extract-and-run
+```
+
+Keep an internet connection during first-run setup. Fairbeam downloads a managed runtime,
+checks the pinned files and starts a local server. Continue as a guest. Use a copy of your
+project when testing. This Linux-only preview leaves Latest, Windows and macOS unchanged.
+Download preview builds manually. There is no automatic update guarantee.
 
 ## Native desktop readiness
 
-The source workflow below was tested on Debian 13 x86_64. An experimental Tauri `.deb` also passed
-build and package-content checks on Ubuntu 24.04 x86_64 CI on October 11, 2026 (evidence below).
-On December 2, 2026, a new native pack and fresh managed runtime were verified in an isolated
-Ubuntu 24.04.5 x86_64 WSL environment, first from a local archive and later through an owned
-loopback HTTP endpoint. A coarse CPU run and a local debug AppImage build also passed. These
-are distinct evidence sets; none establishes an installed Linux graphical desktop or live updater pass.
+Preview publication requires a signed AppImage, verified embedded resources and matching
+sources, first-run installation from the public runtime pin, a CPU smoke test and a graphical
+startup check of the packaged GTK/WebKit app in Ubuntu WSL under Xvfb. Xvfb provides a
+virtual display. Native desktop dialogs, accessibility and a signed upgrade on a real Ubuntu
+desktop need separate checks. See [issue #8](https://github.com/ismailakdag/fairbeam-releases/issues/8)
+for delivery evidence and the [release procedure](RELEASES.md#linux-appimage-publication)
+for the unchanged stable requirements.
 
-| Area | Implemented today | Missing for a Linux desktop release |
-| --- | --- | --- |
-| Tauri shell and package | Historical Ubuntu 24.04 `.deb` packaging checks and a local debug AppImage build passed. `tauri.linux.release.conf.json` selects AppImage and updater artifacts. | Complete exact native desktop notices/source retention; build a signed release AppImage and verify installation, startup, dialogs and other native desktop behavior. |
-| First-run runtime | Linux uv/openEMS pins, `setup-runtime-linux.sh`, relocatable cp313 wheels, fresh loopback HTTP installation and app-only refresh passed in Ubuntu WSL. | Publish and independently verify the native pack, then test the installed app's first-run download and repair. The current pin URL is not a working public delivery receipt. |
-| Updates | The publisher accepts `linux-x86_64=<file.AppImage>` and its adjacent `.sig`, preserving other platforms in the feed. | No Linux AppImage/signature is published; signature verification and an installed signed update with workspace preservation remain unrun. |
-| Optional sign-in | Guest mode is the default. | The opt-in accounts build uses Apple/Windows keyring backends; the Linux fallback is in-memory and does not persist sign-in ([ACCOUNTS.md](ACCOUNTS.md)). |
+The source workflow was tested on Debian 13 x86_64. An experimental Tauri `.deb` passed
+Ubuntu CI package checks on October 11, 2026. On December 2, a managed runtime, coarse CPU
+run and debug AppImage were tested in Ubuntu 24.04.5 WSL. Details and limits appear below.
+The optional accounts build stores Linux sign-in state in memory ([ACCOUNTS.md](ACCOUNTS.md)).
 
 Use **Ubuntu 24.04 LTS x86_64** as the first qualification target, not a claim of support for every
 Linux distribution. Ubuntu lists standard
@@ -51,7 +75,7 @@ resource-limited container run. Limits above a delegated mount are invisible; un
 controls remain unknown rather than being invented. Missing cgroup data falls back to the known
 host/affinity values, so resource protections cannot guarantee safety under hidden restrictions.
 
-Remaining qualification, in order:
+Stable Linux qualification requires all of the following.
 
 1. Review the native pack's dependencies, license texts and corresponding sources; publish the
    reviewed bytes without changing Latest, then verify the download against the pin.
@@ -165,7 +189,7 @@ tagged app build. Receipts and logs are retained under
 The first packaging attempt stopped on Ubuntu's `Apache-2` common-license alias; it produced
 no successful pack receipt. After recognizing that alias, the next packaging invocation passed.
 `pack-after-alias-receipt.json` and `fresh-runtime-receipt.json` record those successful stages.
-The native archive was supplied through `--openems-archive`; this does not test its unpublished
+The native archive was supplied through `--openems-archive`; this did not test its then-unpublished
 GitHub URL. No AppImage installation, native GUI, signed update or numerical solver result is
 claimed by this import/pack check.
 
@@ -183,7 +207,7 @@ separate review rehashed 140 retained files and checked 91 archive references ag
 
 The subsequent runtime check used source `05e544c2e0ec2d17afaed6777de7ae1501b45e5d` and the
 updated `1d9437f1…90f9e5` archive above. Only the staged native-pack URL changed to an owned
-loopback HTTP endpoint; pinned hashes stayed unchanged. The public pack URL remains unpublished.
+loopback HTTP endpoint; pinned hashes stayed unchanged. The pack URL was unpublished on December 2.
 
 | Check | Recorded result |
 | --- | --- |
@@ -208,17 +232,18 @@ The AppImage contains GTK, WebKit and GStreamer desktop libraries. Of 165 regula
 110 packages, 83 lack an exact package/version entry in the managed solver pack inventory.
 Inspection of 41 typelibs and 37 schema files added 18 packages, bringing the expanded manifest
 to 128 identified packages. An evidence-only snapshot retains 101 distinct license text files;
-it has not been integrated into the app. A follow-up retained all 88 exact Debian source versions,
+the debug artifact predates their integration. A follow-up retained all 88 exact Debian source versions,
 verified 201 archive references and independently rehashed 289 source files. Three superseded
 versions came from official Launchpad records; independent GPG verification is not claimed.
 The AppRun, generated GTK hook and outer runtime source identities were also established from
 primary assets and build logs. Those logs identify six static runtime dependencies, including
-mimalloc, which is missing from the upstream aggregate notice. Integrating these notices,
-retaining the helper dependencies' corresponding sources, covering generated resources and
-verifying a final rebuilt artifact remain publication blockers. The Rust dependency notices
-and solver-pack source review do not establish that coverage.
-[Linux release issue #8](https://github.com/ismailakdag/fairbeam-releases/issues/8) remains open
-until the release qualifications, including this inventory, are complete.
+mimalloc, which is missing from the upstream aggregate notice. The December 3 manifest incorporates
+updated elfutils, GStreamer and systemd packages. The separate Linux notice contains
+237 distinct texts covering 128 Ubuntu packages and nine helper components. For every build,
+`scripts/check-linux-appimage.py` compares the extracted desktop payload, symlink targets,
+outer runtime and embedded resources with the reviewed manifest and checkout. It allows
+Fairbeam's executable to change on rebuild and masks the 16-byte runtime digest slot.
+This check does not establish binary reproducibility.
 
 ## Experimental desktop package build
 
@@ -226,7 +251,7 @@ until the release qualifications, including this inventory, are complete.
 It keeps the existing application ID, version and resources, and disables updater artifact creation.
 This remains an unsigned developer package, not the AppImage updater route. The historical
 package below used an **external openEMS Python environment**. Current builds inherit the new
-Linux managed-runtime resources, but the unpublished pack prevents a public first-run download.
+Linux managed-runtime resources. The historical package did not test that installation path.
 Use `tauri.linux.release.conf.json` for the separate AppImage path; do not combine this experimental
 Debian configuration with `tauri.release.conf.json`.
 
@@ -478,4 +503,4 @@ The manual browser fixture and `npm run check:scenarios -- --skip-run` could not
 this configuration, so no app browser assertions, graphical interaction or WebGL rendering pass is
 claimed. Native Tauri packaging was not tested in that September 30 source run; the later Ubuntu
 CI packaging evidence above is separate. GPU acceleration, installed desktop behavior, other Linux
-distributions/architectures and official Linux release delivery remain unverified.
+distributions/architectures and official Linux delivery were outside that test.

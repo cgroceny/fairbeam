@@ -171,29 +171,18 @@ The unsigned `.deb` configuration remains a separate developer/package-manager r
 not supply an AppImage updater artifact. Other Linux distributions are not qualified by the
 Ubuntu baseline alone.
 
-**Current readiness:** the updated native pack passed fresh Ubuntu 24.04.5 WSL runtime installation
-through an owned loopback HTTP endpoint at source `05e544c2e0ec2d17afaed6777de7ae1501b45e5d`:
-8.537 s, one complete native-archive GET and unchanged pinned hashes. The app-only refresh took
-0.289 s without another archive GET. The Linux native-pack URL in `runtime/pins.json` remains
-unpublished; this is not a public download test.
+The December 2, 2026 WSL runs installed the runtime through loopback and built an
+unsigned debug AppImage. That image predates the desktop notices and source bundle.
+[The historical results](LINUX.md#updated-runtime-and-local-appimage-evidence) cannot
+qualify a release artifact.
 
-A local debug AppImage built from `c300ac0ca25186dc048a99525a70b3563527eede` in 70.208 s:
-92,592,632 bytes, SHA-256
-`6ed634beef3f753800dee7864eae44b45893131b1173532c1259fa0a24d76f8f`.
-Inspection of its actual extracted SquashFS matched all 280 resources with zero mismatches,
-including HF examples, `analytic.py` and the Linux installer. This build had updater artifacts
-disabled; it supplies no signing, installed GUI or update result. Of its 165 regular ELF files,
-163 matched 110 Debian packages; Fairbeam and `AppRun.wrapped` are the other two. Of those
-110 packages, 83 lack exact package/version entries in the solver pack inventory. Inspection
-of 41 typelibs and 37 schema files expanded the identified package manifest to 128 packages;
-101 distinct license text files were retained in an evidence-only snapshot. The snapshot is
-not integrated into the app. All 88 exact Debian source versions were subsequently retained
-and 289 source files rehashed. AppRun, the GTK hook and outer runtime identities are established;
-helper dependency sources/notices, generated-resource coverage and final rebundle verification
-remain incomplete. These are publication blockers.
-No public Linux AppImage is claimed. See
-[LINUX.md](LINUX.md#updated-runtime-and-local-appimage-evidence) for the measured evidence and
-limits; complete the remaining checks before advertising a Linux download.
+**0.9.1-preview.1** is a Linux-only GitHub prerelease. The
+[preview notes](release-notes/0.9.1-preview.1.md) link to
+[Fairbeam at the source tag](https://github.com/ismailakdag/fairbeam/tree/v0.9.1-preview.1) and
+[the Linux dependency sources](https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.1-preview.1/fairbeam-linux-x86_64-sources-1.tar).
+Use a new release tag, leave Latest and existing Windows/macOS assets untouched and
+make no automatic-update promise. The preview uses the virtual display check below.
+Stable releases still require the full real-desktop and signed-update checks.
 
 1. Build and review the native pack using [the Linux pack workflow](LINUX.md#building-the-native-pack).
    Retain its `openems-pack.json`, `sources.json`, `NOTICE.md`, license texts, matching source
@@ -219,42 +208,55 @@ limits; complete the remaining checks before advertising a Linux download.
    # Files are under src-tauri/target/release/bundle/appimage/.
    ```
 
-   Do not echo the key or enable shell tracing. Record the actual AppImage filename, hash and
-   build dependencies. Extract that artifact's SquashFS/AppDir, compare its runtime resources
-   with the tagged source, and verify its `.sig` against the public updater key in the tagged
-   configuration. Inventory the exact native desktop components in this AppDir, including
-   GTK, WebKit and GStreamer; retain their versions, hashes, license/NOTICE texts and matching
-   corresponding sources before publication. The separate managed solver pack inventory does
-   not cover them. `npm run check:licenses` verifies the recorded inventory; a pass currently
-   does not establish coverage of the AppImage's GTK/WebKit or other native desktop libraries.
-   Complete and review that artifact-specific inventory rather than treating the license gate
-   alone as publication clearance.
-3. On a real Ubuntu desktop, test the AppImage from a writable location, fresh managed-runtime
-   download, viewer startup, native file dialogs, a bounded CPU smoke and cancel/quit cleanup.
-   Test repair, app-only runtime refresh and a signed update between actual AppImage versions;
-   verify that the workspace survives. WSL headless imports and offline publisher tests do not
-   establish these desktop/update results. Keep a manual version-to-version update separate
-   from a check of the global Latest feed.
-4. Once the artifact's native desktop notices/source retention and the desktop/update checks
-   are complete, review the publisher plan and publish the qualified AppImage without promoting
-   a new release:
+   Do not echo the key or enable shell tracing. Retain the build's `dist` directory.
+   Verify the detached signature against the public updater key in the tagged
+   configuration. Record the hash of the signed AppImage. Use Python 3.11+ and
+   `unsquashfs` to check the packaged files and source bundle on Linux.
 
    ```bash
-   version="<version>"
    appimage="/absolute/path/to/the-built.AppImage"
-   node scripts/publish-release.mjs --version "$version" --notes-file notes.md --latest=false \
-     --asset "linux-x86_64=$appimage" --dry-run
-   node scripts/publish-release.mjs --version "$version" --notes-file notes.md --latest=false \
-     --asset "linux-x86_64=$appimage"
+   python3 scripts/check-linux-appimage.py --artifact "$appimage"
+   python3 scripts/linux-corresponding-source.py --verify fairbeam-linux-x86_64-sources-1.tar
    ```
 
-   The published artifact is `fairbeam_<version>_linux-x64.AppImage`, with its adjacent `.sig`.
-   The publisher merges the `linux-x86_64` feed entry and checksums while retaining existing
-   Windows/macOS entries. Re-download the published assets, compare bytes/checksums and verify
-   the signature. Check the release's Latest status before and after publication: `--latest=false`
-   prevents promotion of a new release; publishing to an existing release preserves its current
-   status and can change that release's feed contents. Promotion and website download cards
-   remain a separate maintainer step after all advertised platforms are verified.
+   The first check compares the extracted desktop files, symlinks, embedded resources and
+   outer runtime with the reviewed manifest and checkout. It allows the app executable and
+   the runtime's digest slot to vary. The second check verifies the companion archive,
+   including matching source and build inputs. See [source instructions](../scripts/LINUX-SOURCE.md).
+   If system packages change, review the affected binaries, notices and sources together
+   and rebuild from a new clean tag. Retain hashes and receipts for the actual artifact.
+3. Test the signed AppImage and record the outcomes for the intended release.
+
+   - **Ubuntu preview.** Start the packaged GTK/WebKit app under Xvfb in Ubuntu 24.04
+     WSL with a fresh guest profile. Check first-run download from the public pin,
+     managed library paths, local server and visible viewer, a bounded CPU run and
+     clean shutdown. Record the launch mode. A virtual display cannot establish
+     real-desktop behavior, accessibility or a successful installed update.
+   - **Stable Ubuntu release.** On a real Ubuntu desktop, test from a writable location.
+     Verify fresh managed-runtime download, viewer startup, native file dialogs,
+     a bounded CPU run, cancel/quit cleanup, repair and app-only runtime refresh.
+     Test a signed update between actual AppImage versions and verify that the
+     workspace survives. Check the global Latest feed separately.
+4. Review the plan and publish only after the required checks pass. Run both commands
+   from the tagged checkout with the verified source archive in the working directory.
+   For the Linux preview, confirm the plan shows a **new prerelease** with only
+   `linux-x86_64` and `latest: false`.
+
+   ```bash
+   version="0.9.1-preview.1"
+   notes="docs/release-notes/$version.md"
+   node scripts/publish-release.mjs --version "$version" --notes-file "$notes" --latest=false \
+     --asset "linux-x86_64=$appimage" --file fairbeam-linux-x86_64-sources-1.tar --dry-run
+   node scripts/publish-release.mjs --version "$version" --notes-file "$notes" --latest=false \
+     --asset "linux-x86_64=$appimage" --file fairbeam-linux-x86_64-sources-1.tar
+   ```
+
+   The Linux source archive is mandatory for every AppImage publication. Re-download
+   `fairbeam_<version>_linux-x64.AppImage`, its `.sig` and the source archive. Verify
+   the signature, checksums and source links. Confirm that the preview is marked as a
+   prerelease, Latest is unchanged and the stable feed is untouched. Publishing to an
+   existing release can change that release's feed even with `--latest=false`.
+   Promotion and website download cards require a separate review of every advertised platform.
 
 ## Issues and feedback
 
@@ -302,6 +304,11 @@ editing them, or the prefill stops working.
 
 One entry per release, newest first. The installers are on the
 [release page](https://github.com/ismailakdag/fairbeam-releases/releases) of each version.
+
+### 0.9.1-preview.1 (Ubuntu preview)
+
+See the [Linux preview notes](release-notes/0.9.1-preview.1.md) for the CPU AppImage,
+source links, launch instructions and test scope.
 
 ### 0.9.0, 2026-11-30
 
