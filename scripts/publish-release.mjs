@@ -19,7 +19,7 @@
 // the notes' first paragraph without Markdown), because the app shows it in its update dialog.
 import { spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,11 +74,28 @@ function updateSummary(notes, releaseUrl, max = 400) {
   return [cut, `Full release notes: ${releaseUrl}`].filter(Boolean).join("\n\n");
 }
 
-const sha256 = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+function sha256(path) {
+  const digest = createHash("sha256"), chunk = Buffer.allocUnsafe(1024 * 1024);
+  const fd = openSync(path, "r");
+  try {
+    for (;;) {
+      const size = readSync(fd, chunk, 0, chunk.length, null);
+      if (!size) return digest.digest("hex");
+      digest.update(chunk.subarray(0, size));
+    }
+  } finally { closeSync(fd); }
+}
+
+const LINUX_SOURCES = "fairbeam-linux-x86_64-sources-1.tar";
+function verifyLinux(app, sources) {
+  execFileSync("python3", ["scripts/check-linux-appimage.py", "--artifact", app], { stdio: "inherit" });
+  execFileSync("python3", ["scripts/linux-corresponding-source.py", "--verify", sources], { stdio: "inherit" });
+}
 
 /** Dependencies can be replaced by offline checks; command-line publication uses the real tools. */
 export function publishRelease(argv, {
   runGh = gh,
+  checkLinux = verifyLinux,
   checkLicenses = () => execFileSync(process.execPath, ["scripts/third-party-licenses.mjs", "--check"], { stdio: "inherit" }),
   log = console.log,
 } = {}) {
@@ -116,26 +133,46 @@ export function publishRelease(argv, {
     copyFileSync(notices, join(stage, notices));
     checksums.set(notices, sha256(notices));
     const uploads = [join(stage, notices)];
+    let linuxApp;
+    const names = new Set([notices, "latest.json", "SHA256SUMS.txt", "notes.md"].map(n => n.toLowerCase()));
+    function reserve(name) {
+      if (!/^[a-z0-9][a-z0-9._+-]*$/i.test(name) || names.has(name.toLowerCase())) {
+        throw new Error(`Invalid or duplicate upload name: ${name}`);
+      }
+      names.add(name.toLowerCase());
+    }
     for (const entry of options.assets) {
       const split = entry.indexOf("=");
       const platform = entry.slice(0, split), source = entry.slice(split + 1);
       if (split < 1 || !PLATFORM_NAMES[platform]) throw new Error(`Unknown updater platform in ${entry}; expected one of ${Object.keys(PLATFORM_NAMES).join(", ")}`);
       if (!existsSync(`${source}.sig`)) throw new Error(`Missing signature ${source}.sig; build with the updater key (docs/RELEASES.md)`);
       const published = `fairbeam_${options.version}_${PLATFORM_NAMES[platform]}`;
+      reserve(published);
+      reserve(`${published}.sig`);
       copyFileSync(source, join(stage, published));
       copyFileSync(`${source}.sig`, join(stage, `${published}.sig`));
-      manifest.platforms[platform] = { signature: readFileSync(`${source}.sig`, "utf8").trim(), url: `${downloadBase}/${published}` };
+      if (platform === "linux-x86_64") linuxApp = join(stage, published);
+      const signature = readFileSync(join(stage, `${published}.sig`), "utf8").trim();
+      if (!signature) throw new Error(`Empty signature: ${source}.sig`);
+      manifest.platforms[platform] = { signature, url: `${downloadBase}/${published}` };
       uploads.push(join(stage, published), join(stage, `${published}.sig`));
-      checksums.set(published, sha256(source));
+      checksums.set(published, sha256(join(stage, published)));
     }
     for (const entry of options.files) {
       const split = entry.lastIndexOf("=");
       const source = split > 1 ? entry.slice(0, split) : entry;
       const published = split > 1 ? entry.slice(split + 1) : basename(entry);
+      reserve(published);
+      if (/\.AppImage(?:\.sig)?$/i.test(published)) throw new Error("Use --asset linux-x86_64 for AppImages");
       if (!statSync(source).isFile()) throw new Error(`Not a file: ${source}`);
       copyFileSync(source, join(stage, published));
       uploads.push(join(stage, published));
-      checksums.set(published, sha256(source));
+      checksums.set(published, sha256(join(stage, published)));
+    }
+    if (linuxApp) {
+      const sources = join(stage, LINUX_SOURCES);
+      if (!uploads.includes(sources)) throw new Error(`Linux publication requires --file ${LINUX_SOURCES}`);
+      checkLinux(linuxApp, sources);
     }
 
     writeFileSync(join(stage, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);

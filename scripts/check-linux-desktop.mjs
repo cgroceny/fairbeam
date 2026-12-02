@@ -25,7 +25,10 @@ assert.equal(release.bundle.createUpdaterArtifacts, true, "published AppImages r
 assert.deepEqual(release.bundle.icon, linux.bundle.icon);
 assert.equal(release.identifier, undefined);
 assert.equal(release.version, undefined);
-assert.equal(release.bundle.resources, undefined);
+assert.deepEqual(release.bundle.resources, {
+  "../scripts/licenses/linux-appimage/APPIMAGE-NOTICES.txt": "APPIMAGE-NOTICES.txt",
+  "../scripts/licenses/linux-appimage/manifest.json": "APPIMAGE-MANIFEST.json",
+}, "AppImage adds native notices to the common resource map");
 assert.equal(pkg.scripts["desktop:release:linux"], "tauri build --config src-tauri/tauri.linux.release.conf.json");
 assert.equal(pkg.scripts["desktop:build:linux"], "tauri build --config src-tauri/tauri.linux.conf.json");
 const workflow = read(".github/workflows/linux-desktop.yml");

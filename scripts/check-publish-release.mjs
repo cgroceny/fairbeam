@@ -7,6 +7,7 @@ import { basename, join, resolve } from "node:path";
 import { publishRelease } from "./publish-release.mjs";
 
 const version = "9.9.9";
+const sources = "fairbeam-linux-x86_64-sources-1.tar";
 const tag = `v${version}`;
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const published = suffix => `fairbeam_${version}_${suffix}`;
@@ -22,6 +23,7 @@ function fixture(name, check) {
   const directory = mkdtempSync(join(tmpdir(), "fairbeam-publisher-check-"));
   try {
     process.chdir(directory);
+    writeFileSync(sources, "source fixture");
     writeFileSync("package.json", JSON.stringify({ version }));
     writeFileSync("THIRD-PARTY-NOTICES.md", `# Fairbeam ${version}\nOffline fixture notices.\n`);
     const asset = (file, signature = `offline-test-signature-for-${file}`) => {
@@ -46,6 +48,11 @@ function fixture(name, check) {
 function remote({ existing = false, files = new Map(), downloadError } = {}) {
   const state = { calls: [], files: new Map(files), latest: "v0.8.5", stages: [], licenseChecks: 0, plans: [] };
   state.dependencies = {
+    checkLinux: (image, archive) => {
+      assert.ok(existsSync(image));
+      assert.equal(readFileSync(archive, "utf8"), "source fixture");
+      assert.notEqual(resolve(archive), resolve(sources), "check the staged bytes");
+    },
     checkLicenses: () => { state.licenseChecks++; },
     log: value => { if (value.startsWith("{")) state.plans.push(JSON.parse(value)); },
     runGh: (args, options = {}) => {
@@ -90,7 +97,7 @@ fixture("new Linux release is non-Latest and uploads raw AppImage", ({ asset }) 
   const app = asset("Fairbeam test.AppImage"), deb = asset("Fairbeam.deb", null);
   writeFileSync("notes.md", "# Linux preview\n\nInstaller checks are recorded separately.\n");
   const state = remote();
-  const plan = publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`,
+  const plan = publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`, "--file", sources,
     "--file", `${deb.file}=${published("linux-amd64.deb")}`, "--notes-file", "notes.md", "--latest=false"], state.dependencies);
   const create = state.calls.find(call => call[1] === "create");
   assert.ok(create.includes("--latest=false"));
@@ -109,7 +116,7 @@ fixture("new Linux release is non-Latest and uploads raw AppImage", ({ asset }) 
   assert.equal(state.files.get(`${published("linux-x64.AppImage")}.sig`).toString(), `${app.signature}\n`);
   assert.equal([...state.files.keys()].some(name => name.includes("AppImage.tar.gz")), false);
   const sums = checksums(state.files.get("SHA256SUMS.txt"));
-  for (const name of [published("linux-x64.AppImage"), published("linux-amd64.deb"), "THIRD-PARTY-NOTICES.md"]) {
+  for (const name of [published("linux-x64.AppImage"), published("linux-amd64.deb"), sources, "THIRD-PARTY-NOTICES.md"]) {
     assert.equal(sums.get(name), hash(state.files.get(name)));
   }
   assert.match(manifest.notes, /Full release notes:/);
@@ -128,7 +135,7 @@ fixture("Linux addition preserves existing Windows and Mac entries and checksums
     [`${mac}.sig`, Buffer.from("retained Mac sidecar")], ["latest.json", Buffer.from(JSON.stringify(prior))]]);
   files.set("SHA256SUMS.txt", Buffer.from([windows, mac].map(name => `${hash(files.get(name))}  ${name}`).join("\n")));
   const state = remote({ existing: true, files });
-  const plan = publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`, "--latest=false"], state.dependencies);
+  const plan = publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`, "--file", sources, "--latest=false"], state.dependencies);
   const result = JSON.parse(state.files.get("latest.json"));
   for (const platform of ["windows-x86_64", "darwin-aarch64"]) assert.deepEqual(result.platforms[platform], prior.platforms[platform]);
   for (const name of [windows, mac, `${mac}.sig`]) assert.deepEqual(state.files.get(name), files.get(name));
@@ -155,12 +162,23 @@ fixture("Windows and Mac updater names retain their previous contracts", ({ asse
 
 fixture("dry-run validates and plans without mutation", ({ asset }) => {
   const app = asset("Fairbeam.AppImage"), state = remote({ existing: true });
-  const plan = publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`, "--latest=false", "--dry-run"], state.dependencies);
+  const plan = publishRelease(["--version", version, "--asset", `linux-x86_64=${app.file}`, "--file", sources, "--latest=false", "--dry-run"], state.dependencies);
   assert.deepEqual(state.calls.map(call => call[1]), ["view", "download"]);
   assert.equal(state.files.size, 0);
   assert.equal(plan.latest, "unchanged");
   assert.ok(plan.uploads.includes(published("linux-x64.AppImage")));
   assert.ok(state.stages.every(path => !existsSync(path)), "dry-run also removes staging");
+});
+
+fixture("incomplete Linux coverage or a staged file collision blocks all writes", ({ asset }) => {
+  const app = asset("Fairbeam.AppImage"), state = remote();
+  const args = ["--version", version, "--asset", `linux-x86_64=${app.file}`, "--latest=false"];
+  assert.throws(() => publishRelease(args, state.dependencies), /requires --file/);
+  assert.throws(() => publishRelease([...args, "--file", sources, "--file", sources + "=latest.json"], state.dependencies), /duplicate/);
+  assert.throws(() => publishRelease([...args, "--file", sources], {
+    ...state.dependencies, checkLinux() { throw new Error("Unreviewed native library"); },
+  }), /Unreviewed native/);
+  assert.ok(state.calls.every(call => call[1] === "view"));
 });
 
 fixture("missing Linux signature blocks upload", ({ asset }) => {
