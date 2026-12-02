@@ -49,12 +49,13 @@ export default function AntennaTuning(props: { input: CalculatorInput; apply: (k
       <div aria-live="polite">
         <Show when={match()} fallback={<p class="note">{t('antennaCalc.matchRanges')}</p>}>{m => <>
           <p>{t('antennaCalc.directVSWR')} <span class="mono">{format(m().vswr)}</span></p>
-          <Show when={m().networks.length} fallback={<p class="note">{t(m().direct ? 'matching.bypass' : 'matching.noSolution')}</p>}>
+          <Show when={m().networks.length} fallback={<p class="note">{t(m().direct ? 'matching.bypass' : 'antennaCalc.noReliableMatch')}</p>}>
+            <Show when={m().omitted}><p class="note">{t('antennaCalc.matchOmitted')}</p></Show>
             <p class="note">{t('antennaCalc.order')}</p>
             <ul><For each={m().networks}>{n => <li>
-              <strong>{t(`matching.${n.network.topology}`)}</strong>
-              <div>{n.lineMm !== null ? `${format(n.network.lineZ!)} Ω · ${format(n.lineMm)} mm` :
-                n.parts.map(p => `${t(`matching.${p.location}`)} ${format(p.value * (p.kind === 'L' ? 1e9 : 1e12))} ${p.kind === 'L' ? 'nH' : 'pF'}`).join(' → ')}</div>
+              <strong>{t(`matching.${n.label}`)}</strong>
+              <div>{n.lineMm !== null ? `${n.lineZ} Ω · ${n.lineMm} mm` :
+                n.parts.map(p => `${n.parts.length === 1 ? '' : t(`matching.${p.location}`) + ' '}${p.display} ${p.kind === 'L' ? 'nH' : 'pF'}`).join(' → ')}</div>
             </li>}</For></ul>
           </Show>
         </>}</Show>

@@ -95,10 +95,39 @@ for (const kind of ['patch','folded_dipole','ground_plane','yagi']) assert.equal
 const real = feedMatch(.3,200,0,50,.66);
 close(real.vswr,4);
 const line = real.networks.find(n => n.lineMm !== null);
-close(line.network.lineZ,100);
+close(line.lineZ,100);
 close(line.lineMm,.66 * dipole.wavelengthMm/4);
 assert.ok(feedMatch(.3,50,0,50,1).direct);
-close(feedMatch(.3,.001,1e6,.001,1).vswr / 1e18, 1);
+const extreme = feedMatch(.3,.001,1e6,.001,1);
+close(extreme.vswr / 1e18, 1);
+assert.ok(extreme.omitted && extreme.networks.length === 0);
+// Rebuild Z from printed component units in reverse order (antenna to source),
+// independently of the synthesis and circuit evaluator.
+function checkPrintedParts(r,x,ref,location) {
+  const {networks} = feedMatch(.3,r,x,ref,1);
+  assert.equal(networks.length,2);
+  const singles = networks.filter(n=>n.parts.length===1);
+  assert.equal(singles.length,1);
+  assert.equal(singles[0].label,location);
+  for (const option of networks) {
+    let re=r, im=x;
+    const invert = () => { const d=re*re+im*im; re/=d; im/=-d; };
+    for (const p of [...option.parts].reverse()) {
+      const wv = 2*Math.PI*300e6*Number(String(p.display))*(p.kind==='L'?1e-9:1e-12);
+      const reactance = p.kind==='L'?wv:-1/wv;
+      if (p.location==='series') im+=reactance;
+      else { invert(); im-=1/reactance; invert(); }
+    }
+    assert.ok(Math.hypot(re-ref,im) / Math.hypot(re+ref,im) <= 1e-6);
+  }
+}
+for (const sign of [-1,1]) {
+  checkPrintedParts(50,sign*30,50,'series');
+  checkPrintedParts(50,sign*.1,50,'series');
+  checkPrintedParts(10,sign*20,50,'shunt');
+  checkPrintedParts(25,sign*25,50,'shunt');
+  checkPrintedParts(.001,sign*100,.001,'series');
+}
 const reactive = feedMatch(.3,25,30,50,1);
 assert.ok(reactive.networks.length >= 2 && reactive.networks.every(n => n.lineMm === null));
 for (const args of [[0,25,0,50,1],[.3,0,0,50,1],[.3,25,Infinity,50,1],[.3,25,0,0,1],[.3,25,0,50,1.1]])

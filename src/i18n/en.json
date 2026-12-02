@@ -142,6 +142,8 @@
   "antennaCalc.velocity": "Line velocity factor",
   "antennaCalc.directVSWR": "Unmatched VSWR",
   "antennaCalc.matchRanges": "Enter both resistances from 0.001 to 1,000,000 Ω, reactance within ±1,000,000 Ω and a velocity factor above zero and at most 1.",
+  "antennaCalc.noReliableMatch": "No reliable match at the displayed precision. Check the feed impedance and reference resistance.",
+  "antennaCalc.matchOmitted": "Some options were omitted because their rounded values could not reproduce the match.",
   "antennaCalc.order": "Elements run from source to antenna. Shunt elements connect to ground. A quarter-wave line requires zero feed reactance.",
   "antennaCalc.title": "Antenna starting dimensions",
   "antennaCalc.intro": "Estimate dimensions before building a model. These are starting values, not simulated results.",

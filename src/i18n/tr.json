@@ -142,6 +142,8 @@
   "antennaCalc.velocity": "Hat hız katsayısı",
   "antennaCalc.directVSWR": "Uyum öncesi VSWR",
   "antennaCalc.matchRanges": "İki direnci de 0.001 ile 1 000 000 Ω arasında, reaktansı ±1 000 000 Ω aralığında girin. Hız katsayısı sıfırdan büyük ve en fazla 1 olmalıdır.",
+  "antennaCalc.noReliableMatch": "Gösterilen hassasiyette güvenilir bir uyum bulunamadı. Besleme empedansını ve referans direncini kontrol edin.",
+  "antennaCalc.matchOmitted": "Yuvarlanan değerlerle aynı uyum elde edilemediği için bazı seçenekler gösterilmiyor.",
   "antennaCalc.order": "Eleman sırası kaynaktan antene doğrudur. Paralel elemanlar toprağa bağlanır. Çeyrek dalga hat için besleme reaktansı sıfır olmalıdır.",
   "antennaCalc.title": "Anten başlangıç boyutları",
   "antennaCalc.intro": "Model oluşturmadan önce boyutları hesaplayın. Bunlar başlangıç değerleridir; simülasyon sonucu değildir.",

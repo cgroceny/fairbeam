@@ -75,6 +75,19 @@ try {
       assert.ok(await page.$eval('.antenna-tuning',e=>e.scrollWidth <= e.clientWidth+1));
       if(screenshots) await (await page.$('.antenna-tuning')).screenshot({path:join(screenshots,`tuning-${lang}-${width}.png`)});
     }
+    await fill(3,'50'); await fill(4,'30');
+    const choices = await page.$$eval('.antenna-tuning li',items=>items.map(e=>[
+      e.querySelector('strong').textContent,e.querySelector('div').textContent]));
+    assert.equal(choices.length,2);
+    const [label, capacitance] = choices.find(c=>!c[1].includes('→'));
+    assert.equal(label,lang==='en'?'Series':'Seri');
+    assert.match(capacitance,/ pF$/);
+    const residual = 30 - 1/(2*Math.PI*300e6*parseFloat(capacitance)*1e-12);
+    assert.ok(Math.abs(residual)/Math.hypot(100,residual) <= 1e-6);
+    await fill(3,'0.001'); await fill(5,'0.001'); await fill(4,'1000000');
+    assert.equal(await page.$('.antenna-tuning ul'),null);
+    assert.match(await page.$eval('.antenna-tuning',e=>e.textContent),lang==='en'?/No reliable match/:/güvenilir bir uyum bulunamadı/);
+    await fill(5,'50'); await fill(3,'200'); await fill(4,'0');
     await page.click('.antenna-tuning button');
     assert.equal(await page.$('.antenna-tuning ul'),null);
     assert.deepEqual(await page.$$eval('.antenna-tuning input',a=>a.slice(0,3).map(e=>e.value)),['','','']);

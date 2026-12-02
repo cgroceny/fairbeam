@@ -116,7 +116,11 @@ resistance. The calculator shows direct VSWR and uses the result viewer's
 ideal L-network synthesis. For a real load the quarter-wave option uses
 `sqrt(R * reference)` Ω and physical length `velocity_factor * wavelength / 4`.
 Use the line's velocity factor at the target frequency. Results assume lossless
-components. No network is inserted into a draft or saved with its dimensions.
+components. Fairbeam evaluates each option with the displayed component or
+line values, increasing precision up to 12 significant digits if necessary.
+It omits options with a residual reflection coefficient magnitude above
+`1e-6` at the target frequency. This numerical check gives no guarantee
+about physical component tolerances. No network is inserted into a draft or saved with its dimensions.
 Changing a geometry input clears the observed resonance and feed impedance.
 
 For round-wire models and sweep export, see [NEC transfer](NEC.md).
