@@ -98,13 +98,18 @@ class LinuxPackBuilder(unittest.TestCase):
 
     def test_same_basename_with_distinct_sources_is_a_hard_error_even_if_bytes_equal(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # Exercise an aliased TEMP on every host, including those without 8.3 names.
+            alias = Path(tmp) / "child"
+            alias.mkdir()
+            root = alias / ".."
             first = put(root / "one/first.so", elf_bytes())
             second = put(root / "two/second.so", elf_bytes())
             put(first.parent / "libcollision.so", elf_bytes())
             put(second.parent / "libcollision.so", elf_bytes())
+            # collect() resolves each binary before reading its ELF metadata.
+            origins = {first.resolve(strict=True), second.resolve(strict=True)}
             def info(path):
-                return pack.ElfInfo(("libcollision.so",), (str(path.parent),)) if path in (first, second) else pack.ElfInfo((), ())
+                return pack.ElfInfo(("libcollision.so",), (str(path.parent),)) if path in origins else pack.ElfInfo((), ())
             with patch.object(pack, "elf_info", side_effect=info), self.assertRaisesRegex(ValueError, "basename collision"):
                 pack.collect([first, second], [], {})
 
