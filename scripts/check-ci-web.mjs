@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
-export const groups = ['check:designer', 'check:cst', 'check:exports', 'check:state-lifecycle'];
+export const groups = ['check:designer', 'check:cst', 'check:exports', 'check:state-lifecycle', 'check:publish-release'];
 
 export function planChecks(scripts, selected = groups) {
   const commands = new Map();

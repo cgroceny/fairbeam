@@ -5,6 +5,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const json = (path) => JSON.parse(read(path));
 const base = json("src-tauri/tauri.conf.json");
 const linux = json("src-tauri/tauri.linux.conf.json");
+const release = json("src-tauri/tauri.linux.release.conf.json");
 const pkg = json("package.json");
 assert.deepEqual(linux.bundle.targets, ["deb"], "Linux overrides macOS package targets");
 assert.equal(linux.bundle.createUpdaterArtifacts, false, "experimental packages need no signing key");
@@ -18,6 +19,17 @@ assert.equal(linux.identifier, undefined, "keep the existing workspace identity"
 assert.equal(linux.version, undefined, "inherit the app version");
 assert.equal(linux.bundle.resources, undefined, "inherit the complete app resource map");
 assert.ok(base.bundle.resources["../runtime/pins.json"]);
+assert.equal(base.bundle.resources["../runtime/setup-runtime-linux.sh"], "runtime/setup-runtime-linux.sh");
+assert.deepEqual(release.bundle.targets, ["appimage"]);
+assert.equal(release.bundle.createUpdaterArtifacts, true, "published AppImages require signed updater artifacts");
+assert.deepEqual(release.bundle.icon, linux.bundle.icon);
+assert.equal(release.identifier, undefined);
+assert.equal(release.version, undefined);
+assert.deepEqual(release.bundle.resources, {
+  "../scripts/licenses/linux-appimage/APPIMAGE-NOTICES.txt": "APPIMAGE-NOTICES.txt",
+  "../scripts/licenses/linux-appimage/manifest.json": "APPIMAGE-MANIFEST.json",
+}, "AppImage adds native notices to the common resource map");
+assert.equal(pkg.scripts["desktop:release:linux"], "tauri build --config src-tauri/tauri.linux.release.conf.json");
 assert.equal(pkg.scripts["desktop:build:linux"], "tauri build --config src-tauri/tauri.linux.conf.json");
 const workflow = read(".github/workflows/linux-desktop.yml");
 assert.match(workflow, /runs-on: ubuntu-24\.04/);

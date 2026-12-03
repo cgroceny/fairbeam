@@ -1,2 +1,2 @@
-__version__ = "0.9.0"
+__version__ = "0.9.1-preview.1"
 BUNDLE_SCHEMA = "fairbeam.project/1"

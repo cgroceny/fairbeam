@@ -1,36 +1,255 @@
-# Linux'ta kaynak koddan Fairbeam
+# Linux'ta Fairbeam
 
-Bu kurulum, CPU openEMS çözücüsünü, Python çalıştırma sunucusunu ve derlenmiş Fairbeam görüntüleyicisini yerel tarayıcıda çalıştırır. Kullanıcıya ait bir çalışma ortamı dizini kullanan kaynak kod/geliştirme kurulumudur. Yerel Tauri uygulaması, `.deb`, AppImage, güncelleme paketi veya herkese açık sürüm üretmez.
+Masaüstü önizlemesi **Ubuntu 24.04 LTS x86_64** içindir. openEMS çözücüsü CPU üzerinde
+çalışır. Varsayılan misafir modunda hesap gerekmez. Sisteme Python kurmanız da gerekmez.
+İsterseniz kaynak koddan derleyip görüntüleyiciyi yerel tarayıcıda kullanabilirsiniz.
+
+## Linux önizlemesini deneyin
+
+AppImage, ayrı imza dosyası ve sağlama toplamları için
+[0.9.1-preview.1 ön sürümüne](https://github.com/ismailakdag/fairbeam-releases/releases/tag/v0.9.1-preview.1) bakın.
+**Kaynak kodunu** [v0.9.1-preview.1 etiketli Fairbeam deposundan](https://github.com/ismailakdag/fairbeam/tree/v0.9.1-preview.1)
+ve [Linux bağımlılıkları ile derleme yönergelerini içeren arşivden](https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.1-preview.1/fairbeam-linux-x86_64-sources-1.tar)
+edinebilirsiniz. Uygulamayı çalıştırmak için kaynak arşivi gerekmez.
+
+AppImage ve `SHA256SUMS.txt` dosyalarını yazma izniniz olan bir klasöre indirin.
+`sha256sum fairbeam_0.9.1-preview.1_linux-x64.AppImage` çıktısını ilgili kayıtla karşılaştırın.
+Eşleşiyorsa o klasörde aşağıdaki komutları normal kullanıcı hesabınızla çalıştırın.
+
+```bash
+chmod +x fairbeam_0.9.1-preview.1_linux-x64.AppImage
+./fairbeam_0.9.1-preview.1_linux-x64.AppImage
+```
+
+FUSE, AppImage dosyasını bağlayamazsa içeriğini geçici bir dizine çıkarıp çalıştırın.
+
+```bash
+./fairbeam_0.9.1-preview.1_linux-x64.AppImage --appimage-extract-and-run
+```
+
+İlk kurulum sırasında internet bağlantısını açık tutun. Fairbeam yönetilen çalışma ortamını
+indirir, sabitlenmiş dosyaları doğrular ve yerel sunucuyu başlatır. Misafir olarak devam edin.
+Test için projenizin bir kopyasını kullanın. Yalnızca Linux'a yönelik bu önizleme Latest,
+Windows ve macOS sürümlerini değiştirmez. Önizlemeleri elle indirin. Otomatik güncelleme
+garantisi yoktur.
 
 ## Yerel masaüstü desteğinin hazırlık durumu
 
-Aşağıdaki kaynak kod iş akışı Debian 13 x86_64 üzerinde test edilmiştir. Deneysel Tauri `.deb` paketi de 11 Ekim 2026'da Ubuntu 24.04 x86_64 CI üzerinde derleme ve paket içeriği denetimlerinden geçmiştir (kanıt aşağıdadır). Bunlar desteklenen bir Linux masaüstü sürümü olduğu anlamına gelmez: kurulum, ilk açılış ve grafik masaüstü davranışı henüz doğrulanmamıştır. Mevcut eksikler:
+Önizlemenin yayımı için AppImage imzası, paket içeriği ve ilgili kaynak kodları doğrulanmalıdır.
+İlk kurulum herkese açık sabitlenmiş çalışma ortamını indirmeli, kısa bir CPU testi tamamlanmalı
+ve paketli GTK/WebKit arayüzü Ubuntu WSL'de Xvfb ile açılmalıdır. Xvfb sanal ekran sağlar.
+Yerel iletişim kutuları, erişilebilirlik ve imzalı sürüm yükseltmesi gerçek Ubuntu masaüstünde
+ayrıca sınanmalıdır. Dağıtım kayıtları için [#8 numaralı konuya](https://github.com/ismailakdag/fairbeam-releases/issues/8),
+kararlı sürümün değişmeyen koşulları için [yayım prosedürüne](RELEASES.md#linux-appimage-publication) bakın.
 
-| Alan | Bugün uygulanan | Linux masaüstü sürümü için eksik olan |
-| --- | --- | --- |
-| Tauri kabuğu ve paketi | Deneysel Ubuntu 24.04 amd64 paket derlemesi ve çıkarılan çalıştırılabilir dosya/masaüstü girdisi denetimleri geçti; ortak Unix kapatma kodu ve harici Python bulma desteği mevcut. | Kurulum, açılış, dosya iletişim kutuları ve diğer arayüz davranışları gerçek masaüstünde doğrulanmalıdır. |
-| İlk açılış çalışma ortamı | `scripts/install-openems-linux.sh`, geliştirme için CPU openEMS/CSXCAD ortamını kaynak koddan derler. | `runtime/pins.json` içinde `linux-x86_64` uv/openEMS girdileri yoktur; `runtime/setup-runtime.sh` yalnızca macOS arm64 kabul eder. Linux kaynak yükleyicisi, paketlenmiş ve taşınabilir bir yönetilen çalışma ortamı değildir. |
-| Güncellemeler | Tauri güncelleyici eklentisi kuruludur. Üst proje, Linux AppImage güncelleme dosyalarını belgeler. | `scripts/publish-release.mjs` yalnızca `windows-x86_64` ve `darwin-aarch64` kabul eder; akışta Linux paketi/imzası yayımlanmaz. |
-| İsteğe bağlı oturum açma | Misafir modu varsayılandır. | İsteğe bağlı hesaplar derlemesi Apple/Windows anahtarlık arka uçlarını kullanır; Linux'taki yedek çözüm bellektedir ve oturumu kalıcı olarak saklamaz ([ACCOUNTS.md](ACCOUNTS.md)). |
+Kaynak kod iş akışı Debian 13 x86_64 üzerinde test edildi. Deneysel Tauri `.deb` paketi
+11 Ekim 2026'da Ubuntu CI paket denetimlerinden geçti. 2 Aralık'ta yönetilen çalışma ortamı,
+kaba bir CPU koşusu ve debug AppImage Ubuntu 24.04.5 WSL'de sınandı. Ayrıntılar ve sınırlar
+aşağıdadır. İsteğe bağlı hesap desteği Linux'ta oturum bilgilerini bellekte tutar
+([ACCOUNTS.md](ACCOUNTS.md)).
 
-İlk desteklenen Linux masaüstü hedefi olarak **Ubuntu 24.04 LTS x86_64** ile başlayın. Ubuntu, 2029'a kadar standart destek belirtir ([sürüm döngüsü](https://ubuntu.com/about/release-cycle)). Tauri'nin güncel Linux derleme gereksinimleri WebKitGTK 4.1'i ve sistem geliştirme kütüphanelerini içerir ([Tauri gereksinimleri](https://v2.tauri.app/start/prerequisites/)); openEMS'in ayrı yerel bağımlılıkları vardır ([openEMS gereksinimleri](https://docs.openems.de/en/latest/install/requirements.html)). Masaüstü derleme bağımlılıkları Ubuntu CI çalıştırıcısında geçti; bu iş openEMS ortamını kurmadı veya doğrulamadı. 24.04'ten eski sistemler için AppImage yayımlanacaksa, desteklendiği belirtilen en eski sistem üzerinde derleyin: Tauri, daha yeni derleme sistemlerinin asgari glibc sürümünü yükseltebileceği konusunda uyarır ([AppImage kılavuzu](https://v2.tauri.app/distribute/appimage/)).
+İlk doğrulama hedefi olarak **Ubuntu 24.04 LTS x86_64** kullanın; bu, bütün Linux dağıtımlarının
+desteklendiği iddiası değildir. Ubuntu, 2029'a kadar standart destek belirtir
+([sürüm döngüsü](https://ubuntu.com/about/release-cycle)). Tauri'nin güncel Linux derleme
+gereksinimleri WebKitGTK 4.1'i ve sistem geliştirme kütüphanelerini içerir
+([Tauri gereksinimleri](https://v2.tauri.app/start/prerequisites/)); openEMS'in ayrı yerel
+bağımlılıkları vardır ([openEMS gereksinimleri](https://docs.openems.de/en/latest/install/requirements.html)).
+Önceki masaüstü CI işi openEMS ortamını kurmadı veya doğrulamadı. Yeni yerel pakette kaydedilen
+gerekli GLIBC sembollerinin en yüksek sürümü 2.38'dir; bu değer paketi tanımlar, AppImage'ın
+tamamını veya aynı glibc sürümünü kullanan her dağıtımla uyumluluğu göstermez. 24.04'ten eski
+sistemler hedefleniyorsa desteklendiği belirtilen en eski sistem üzerinde derleyin: Tauri,
+daha yeni derleme sistemlerinin asgari glibc sürümünü yükseltebileceği konusunda uyarır
+([AppImage kılavuzu](https://v2.tauri.app/distribute/appimage/)).
 
 Linux kaynak tespiti, süreç CPU yakınlığını ve görünür cgroup v1/v2 sınırlarını zaten hesaba katar. Kullanılabilir CPU sayısı, yakınlık kümesinin büyüklüğü ile en az bir iş parçacığına yukarı yuvarlanan görünür CPU kotasından küçük olanıyla sınırlanır. Yakınlık bilgisi varsa fiziksel çekirdek tespiti yalnızca izin verilen CPU'ları sayar. Kullanılabilir bellek, sistemin `MemAvailable` değeri ile görünür cgroup sabit RAM sınırına kalan kapasiteden küçük olanıdır; takas belleği ve geri kazanılabilir önbellek bu kapasiteye eklenmez. Çözücünün varsayılan mesh sınırı 40 milyon hücredir; yaklaşık 90 bayt/hücre bellek ön denetimi, elde edilen kullanılabilir bellek tahmininin %60'ı üzerinde uyarır, %90'ı üzerinde çalıştırmayı reddeder. Uygulama CPU yakınlığını değiştirmeden gözlemler.
 
 Bu davranışlar [resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/fairbeam/resources.py) ve [linux_resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/fairbeam/linux_resources.py) içinde uygulanmıştır. [test_linux_resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/tests/test_linux_resources.py) ve [test_resources.py](https://github.com/ismailakdag/fairbeam/blob/main/python/tests/test_resources.py), taklit edilen yakınlık, çekirdek topolojisi ve cgroup dosya sistemi verileriyle kapsam sağlar. Bu testler gerçek bir kaynak kısıtlı konteyner çalıştırmasının kanıtı değildir. Yetki verilmiş bağlama kökünün üstündeki sınırlar görünmez; okunamayan veya bozuk kontrol değerleri uydurulmaz, bilinmiyor kabul edilir. Cgroup verisi yoksa bilinen sistem/yakınlık değerleri kullanılır; dolayısıyla kaynak korumaları gizli kısıtlar altında güvenliği garanti edemez.
 
-Önerilen uygulama sırası:
+Kararlı Linux sürümü için aşağıdaki koşulların tamamı sağlanmalıdır.
 
-1. Yeni derlenmiş deneysel Ubuntu 24.04 x86_64 paketini masaüstüne kurup doğrulayın; CI yalnızca paketlemeyi doğruladı. İlk hedef çalıştıktan sonra ikinci bir Ubuntu LTS uyumluluk denetimi ekleyin.
-2. Özeti sabitlenmiş Linux uv ve CPU openEMS dosyaları ile Linux ilk açılış/onarım betiği ekleyin. Uyumlu Python wheel paketlerini ve gerekli paylaşımlı kütüphaneleri içeren taşınabilir bir openEMS/CSXCAD paketi derleyin veya birleştirin; kurulu uygulama yerel kod derlememeli veya `sudo` çağırmamalıdır.
-3. İlk paket biçimini seçin ve yayımlama/imzalama yolunu bağlayın. AppImage, mevcut otomatik güncelleme akışına en az değişiklikle uyar: Tauri, Linux güncelleme dosyaları olarak `.AppImage` ve `.AppImage.sig` biçimlerini belgeler ([güncelleyici kılavuzu](https://v2.tauri.app/plugin/updater/)). Sürüm betiğini `linux-x86_64` için genişletin; `.deb` dağıtımını ayrı bir paket yöneticisi yolu olarak ele alın.
-4. Gerçek bir Ubuntu masaüstünde yeni kurulum ve çalışma ortamı indirmesini, görüntüleyici açılışını, yerel dosya iletişim kutularını, kaba CPU dipol çalıştırmasını, iptal/çıkış sırasında süreç temizliğini ve imzalı güncellemeyi doğrulayın; kullanıcının çalışma klasörünün korunduğunu da kontrol edin. Kısa işlev testini yeni bir geçici klasörde tutun, `--engine cpu --threads 1` veya `2` kullanın ve varsayılan mesh korumasını açık bırakın.
+1. Yerel paketin bağımlılıklarını, lisans metinlerini ve karşılık gelen kaynakları inceleyin;
+   incelenmiş dosyaları Latest'i değiştirmeden yayımlayıp indirilen dosyayı sabitlemeyle karşılaştırın.
+2. İmzalı AppImage'ı, kendi bağımlılık kurulumu bulunan temiz bir `main` kaynak etiketinden derleyin.
+   İçerdiği yerel masaüstü kütüphanelerinin tam dökümünü çıkarın, lisans bildirimlerini ve karşılık
+   gelen kaynakları saklayın; yayımdan önce kapsamı inceleyin. Çözücü paketinin envanteri,
+   AppImage'ın GTK/WebKit/GStreamer bağımlılıklarını kapsamaz. Sürüm akışı
+   [RELEASES.md](RELEASES.md#linux-appimage-publication) belgesindedir.
+3. Gerçek bir Ubuntu masaüstünde yeni kurulum ve çalışma ortamı indirmesini, görüntüleyici
+   açılışını, yerel dosya iletişim kutularını, kaba CPU dipol çalıştırmasını, iptal/çıkış sırasında
+   süreç temizliğini ve imzalı güncellemeyi doğrulayın; kullanıcının çalışma klasörünün korunduğunu
+   da kontrol edin. Kısa işlev testini yeni bir geçici klasörde tutun, `--engine cpu --threads 1`
+   veya `2` kullanın ve varsayılan mesh korumasını açık bırakın. Onarımı ve yalnızca uygulamayı
+   yenileyen çalışma ortamı güncellemesini de denetleyin; hiçbiri kullanıcının proje dosyalarını
+   değiştirmemelidir.
+4. Başka dağıtım/sürüm denetimlerini ilk hedef geçtikten sonra ekleyin. AppImage ve asgari glibc
+   sembol sürümü; Mint, CachyOS, SuSE veya her WSL imajıyla uyumluluğu kanıtlamaz.
 
-Genel kabuk, çalışma ortamı doğrulayıcısı, sürüm akışı arayüzü ve kaynak ön denetimi macOS ve Windows derlemeleriyle paylaşılabilir. Linux'un destekleniyor sayılması için yerel kurulum ve masaüstü doğrulaması, dağıtıma özgü bağımlılık denetimleri, Linux çalışma ortamı dosyaları ve Linux güncelleme hedefi hâlâ gereklidir.
+Yönetilen Linux yolu yalnızca CPU kullanır. Bu paket değiştirilmemiş openEMS `12cd91de2`
+kullanır; Windows/Mac paketlerindeki yerel CPU yamalarını etkinleştirmez ve Linux GPU desteği eklemez.
+
+## Yönetilen çalışma ortamı paketi
+
+Uygulama, paketlenmiş `runtime/pins.json` dosyasını Rust içinde ayrıştırır; doğrulanmış Linux uv
+adresini, SHA-256 özetini, uv ve Python sürümlerini `runtime/setup-runtime-linux.sh` betiğine aktarır.
+İlk aşama doğrulanmış uv'yi indirir, yönetilen CPython'ı kurar ve çalışma ortamının sanal ortamını
+oluşturur. `curl`, `tar` ve `sha256sum` dahil standart Linux kabuk araçları gerekir; sistem Python'ı,
+jq, plutil, derleyici veya `sudo` gerekmez. Windows ve macOS kendi başlangıç betiklerini ve
+sabitlemelerini kullanmaya devam eder.
+
+İkinci aşama yerel arşivin özetini ve `linux-x86_64` kimliğini doğrular; özetleri kilitlenmiş Python
+bağımlılıklarını ve üç wheel paketini kurar, ardından paketlenmiş Fairbeam Python dosyalarını kopyalar.
+İki bağlayıcı wheel paketi, göreli ELF kütüphane yolları kullanan tek bir `fairbeam_openems_libs`
+wheel paketini paylaşır. Yönetilen Linux alt süreçleri devralınan `LD_LIBRARY_PATH`/`LD_PRELOAD`
+değerlerini temizler; doğrulama, yalnızca uygulama yenilemeleri dahil yüklenen CSXCAD/openEMS
+yollarını denetler. Başlangıç kurulumu, çalışma ortamı kökünde veya yönetilen dizinde bağlantıyı
+reddeder; kökün üstündeki bir üst dizinin bağlantı olmasına izin verir.
+
+### Yerel paketi derleme
+
+Bildirilen Ubuntu tabanında, aşağıda listelenen yerel geliştirme paketleriyle birlikte `patchelf`,
+`binutils`, `dpkg-query` ve CPython 3.13 derleme ortamını kullanın. Bu, kurulu uygulamanın yaptığı
+işten ayrı bir bakımcı derlemesidir. Yeni kaynak/kurulum dizinleriyle başlayın; derleyici, dağıtım,
+bağımlılık sürümleri ve kaynak arşivlerini sonuç kaydıyla birlikte saklayın.
+
+```bash
+build_root="$HOME/fairbeam-linux-pack-build"
+project="$build_root/src/openEMS-Project"
+prefix="$build_root/prefix"
+mkdir -p "$build_root/src" "$prefix"
+git clone --no-checkout https://github.com/thliebig/openEMS-Project.git "$project"
+git -C "$project" checkout --detach 9f5cdd4d71cae312633ab0b2c1db64867f8c782b
+git -C "$project" submodule update --init --checkout fparser CSXCAD openEMS
+git -C "$project/openEMS" fetch origin 12cd91de21548987b835ce21f10fd8421d74da78
+git -C "$project/openEMS" checkout --detach 12cd91de21548987b835ce21f10fd8421d74da78
+test "$(git -C "$project/CSXCAD" rev-parse HEAD)" = bd2c133392d93251b640da1f8e2367163f00b7f5
+test "$(git -C "$project/fparser" rev-parse HEAD)" = 4b9c845b449b520c4b8c5f23c74cd04820084f81
+for component in fparser CSXCAD openEMS; do
+  cmake -S "$project/$component" -B "$build_root/build-$component" \
+    -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" \
+    "-DCMAKE_PREFIX_PATH=$prefix" "-DFPARSER_ROOT_DIR=$prefix" "-DCSXCAD_ROOT_DIR=$prefix" \
+    "-DCMAKE_INSTALL_RPATH=$prefix/lib;$prefix/lib64"
+  cmake --build "$build_root/build-$component" --parallel 2
+  cmake --install "$build_root/build-$component"
+done
+python3.13 -m venv "$prefix/venv"
+"$prefix/venv/bin/python" -m pip install setuptools==84.2.1 wheel==0.48.0 \
+  setuptools-scm==10.3.4 cython==3.3.2 numpy==2.5.5 h5py==3.16.0 matplotlib==3.11.2
+export CSXCAD_INSTALL_PATH="$prefix" OPENEMS_INSTALL_PATH="$prefix"
+export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64"
+"$prefix/venv/bin/python" -m pip install --no-build-isolation --no-deps "$project/CSXCAD/python"
+CSXCAD_PYSRC_PATH='git+https://github.com/thliebig/CSXCAD.git@bd2c133392d93251b640da1f8e2367163f00b7f5#subdirectory=python' \
+  "$prefix/venv/bin/python" -m pip install --no-build-isolation --no-deps "$project/openEMS/python"
+"$prefix/venv/bin/python" -m pip freeze > "$build_root/build-python.txt"
+```
+
+`sources.json` dosyasını [`build-openems-linux-pack.py`](../scripts/build-openems-linux-pack.py)
+başlığındaki şemaya göre hazırlayın: openEMS, CSXCAD ve fparser girdileri yukarıdaki tam
+revizyonları, HTTPS kaynak bağlantılarını, lisans tanımlayıcılarını, gerçek lisans dosyası yollarını
+ve kütüphane dosya adı kalıplarını gerektirir. İlgili girdilerin `packages` alanını `openEMS` ve
+`CSXCAD` olarak ayarlayın. `libcgal-dev` başlıklarının `libCSXCAD.so*` içine, `libboost1.83-dev`
+başlıklarının ise `libCSXCAD.so*` ve `libopenEMS.so*` içine gömüldüğünü bildirin. Paketleyici diğer
+Debian kütüphanelerinin ait olduğu paketleri çözümler, kurulu kaynak paketi/sürümü ve telif hakkı
+kayıtlarını okur; eksik kaynak veya lisans atfı paketlemeyi durdurur.
+
+```bash
+python3 scripts/build-openems-linux-pack.py --prefix "$prefix" --venv "$prefix/venv" \
+  --source-manifest "$build_root/sources.json" --out "$build_root/pack"
+(cd "$build_root/pack" && sha256sum -c ./*.sha256)
+```
+
+Paketleyici derleme yapmaz. glibc dışındaki bağımlılıkları ortak wheel paketinde toplar,
+yollarını `$ORIGIN` ile yeniden yazar; wheel/kütüphane özetlerini, kaynak/lisans kayıtlarını,
+derleme dağıtımını ve gereken GLIBC sembollerini pakete kaydeder. Mevcut arşivin veya sonuç
+kaydının üzerine yazmayı reddeder; başka aday için yeni çıktı dizini kullanın. Bunlar yerel
+`cp313-cp313-linux_x86_64` wheel paketleridir; manylinux sertifikası değildir. Sistem paketleri ve
+araç zinciri sürümleri derleme girdilerinin parçasıdır; bu adımlar arşivlerin bayt düzeyinde aynı
+olacağını garanti etmez.
+
+### İlk prototip çalışma ortamının tarihsel denetimi
+
+2 Aralık'taki ilk yerel denetim, Fairbeam `1073309dc653c842166a4e41a4157af3d9cd6a5b` tabanlı geliştirme
+kopyasını ve henüz commit edilmemiş bu Linux değişikliklerini kullandı; etiketlenmiş bir uygulama
+derlemesi değildi. Sonuç kayıtları ve günlükler Windows test bilgisayarında
+`E:/Fairbeam/previews/linux-desktop-20261202` altında saklanır.
+
+| Kanıt | Kaydedilen sonuç |
+| --- | --- |
+| Ana sistem | Yalıtılmış Ubuntu 24.04.5 x86_64 WSL; resmi imajın SHA-256 özeti içe aktarmadan önce doğrulandı |
+| Yerel kaynaklar | openEMS `12cd91de21548987b835ce21f10fd8421d74da78`, CSXCAD `bd2c133392d93251b640da1f8e2367163f00b7f5`, fparser `4b9c845b449b520c4b8c5f23c74cd04820084f81`; yerel CPU yaması yok |
+| Paket | `openems-linux-x86_64-0.37.0rc3.post1.dev11-g12cd91de2.tar.gz`; 33,331,508 bayt; SHA-256 `4e4d88b951648f67300f7e7be79e1191947a113ea3bb44e489da5bc19de49cd9` |
+| İçerik | Üç cp313 wheel paketi, 87 paylaşımlı kütüphane; kaydedilen gerekli GLIBC sembollerinin en yüksek sürümü 2.38 |
+| Yeni çalışma ortamı | Adında boşluk bulunan boş yol; yönetilen CPython 3.13.15 ve Fairbeam 0.9.0; ilk/ikinci aşamalar ve yalıtılmış içe aktarmalar 0 çıkış koduyla tamamlandı |
+| Yüklenen kütüphaneler | CSXCAD/openEMS ve listelenen bağımlılıklar, yerel derleme dizinine ait ortam değişkenleri olmadan yeni sanal ortamın `fairbeam_openems_libs` dizininden yüklendi |
+
+İlk paketleme denemesi Ubuntu'nun `Apache-2` ortak lisans dosyası adı nedeniyle durdu; başarılı
+paket sonuç kaydı üretmedi. Bu adın karşılığı tanındıktan sonraki paketleme çalıştırması geçti.
+`pack-after-alias-receipt.json` ve `fresh-runtime-receipt.json` bu başarılı aşamaları kaydeder.
+Yerel arşiv `--openems-archive` ile sağlandı; o tarihte henüz yayımlanmamış GitHub adresi sınanmadı.
+Bu içe aktarma/paket denetimine dayanarak AppImage kurulumu, yerel arayüz, imzalı güncelleme veya
+sayısal çözücü sonucu iddia edilmez.
+
+Yayımdan önce paketlenen Ubuntu bağımlılıkları güncellendi: ilk WSL imajında eski Kerberos/SASL
+paketleri vardı. Yeniden paketleme ayrı bir arşiv üretti: 33,332,199 bayt, SHA-256
+`1d9437f1666f9049878286c00286b9ac3b308acbc27e3067f714e7d80890f9e5`; Linux sabitlemesi artık bu
+arşivi gösterir. openEMS/CSXCAD wheel paketleri bayt düzeyinde aynıdır; yerel kütüphane wheel paketi
+değişmiştir. Önceki yeni çalışma ortamı sonucu yukarıdaki ilk arşive aittir. 42 Ubuntu kaynak
+paketinin ve üç yerel Git revizyonunun tam karşılık gelen kaynakları saklandı; ayrı inceleme
+saklanan 140 dosyanın özetini yeniden hesapladı ve 91 arşiv başvurusunu ilgili `.dsc` özetleriyle
+karşılaştırdı. Bu kaynak incelemesi çözücü paketini kapsar; AppImage masaüstü bağımlılıklarını kapsamaz.
+
+### Güncellenmiş çalışma ortamı ve yerel AppImage kanıtı
+
+Sonraki çalışma ortamı denetimi, `05e544c2e0ec2d17afaed6777de7ae1501b45e5d` kaynağını ve
+yukarıdaki güncellenmiş `1d9437f1…90f9e5` arşivini kullandı. Yalnızca test kopyasındaki yerel paket
+adresi, teste ait yerel HTTP uç noktasıyla değiştirildi; sabitlenmiş özetler değişmedi. Paket adresi
+2 Aralık tarihinde henüz yayımlanmamıştı.
+
+| Denetim | Kaydedilen sonuç |
+| --- | --- |
+| Sıfırdan HTTP kurulumu | 8.537 sn; yerel arşiv için tek ve tam GET isteği; arşiv özeti sabitlemeyle eşleşti |
+| Kaynaktan yalıtılmış içe aktarmalar | 100 yerel dosya özeti eşleşti; 87 kütüphane yönetilen çalışma ortamından yüklendi; kurulu 92 uygulama dosyası test kaynağıyla eşleşti |
+| Yalnızca uygulama yenilemesi | 0.289 sn; ek arşiv GET isteği yok; yerel dosya özetleri değişmedi, eski uygulama dosyası temizlendi ve çalışma klasöründeki deneme dosyası korundu |
+| Kaba CPU işlev testi | İki iş parçacığı; 100,842 çözücü hücresi; 7,200 zaman adımı; 13.61 sn çözücü süresi, 16.225 sn toplam süre; `converged=true`, son enerji sınırı −30 dB veya altında |
+| Tarihsel tam Python paketi | `05e544c2` üzerinde: 3,191 test, bir başarısızlık ve bir hata. Hallen rank hatası ve sisteme bağımlı Debian usrmerge taklidi sonradan düzeltildi. |
+| Odaklı takip testleri | `c300ac0ca25186dc048a99525a70b3563527eede` üzerinde: Windows ve Linux'un her birinde 19 analitik test ve 18 paketleyici testi geçti. |
+| Son tam Python testleri | `c300ac0` üzerinde: iki sistemde de 3,193 test, sonuç OK; Windows'ta 27 atlama / 332.386 sn, Linux'ta 65 atlama / 209.462 sn. |
+| Son Windows tarayıcı testleri | `c300ac0` üzerinde: 366 adım, sıfır başarısızlık, 762 sn; iki açık çözücü atlaması, günlüğe geçmiş senaryo tekrarı yok. Ek görsel inceleme veya yerel arayüz doğrulaması iddiası yok. |
+| Yerel debug AppImage | `c300ac0ca25186dc048a99525a70b3563527eede` kaynağından 70.208 sn içinde derlendi; güncelleyici dosyaları kapalı; imzalama veya yayım yok |
+| AppImage kaynak incelemesi | Gerçek dosyadan çıkarılan SquashFS içinde 280 kaynağın tamamı eşleşti; uyuşmazlık yok; HF örnekleri, `analytic.py` ve Linux yükleyicisi dahil |
+
+Kaba koşu, çalışma ortamının kısa işlev denetimidir; sayısal doğrulama değildir. Debug AppImage
+derlemesi, sürüm imzalamasını, kurulu yerel arayüz davranışını veya güncellemeleri doğrulamaz.
+Yukarıdaki kanıt dizininde `updated-runtime-cohort-receipt.json`, `linux-smoke-receipt.json`,
+`linux-tests-receipt.json`, `focused-windows-receipt.json` ve `appimage-debug-build-receipt.json`
+kayıtları bulunur.
+
+AppImage; GTK, WebKit ve GStreamer masaüstü kütüphanelerini içerir. 165 normal ELF dosyasından
+163'ü 110 Debian paketiyle eşleşti; diğer ikisi Fairbeam ve `AppRun.wrapped` dosyalarıdır. Bu
+110 paketten 83'ünün tam paket/sürüm girdisi yönetilen çözücü paketi envanterinde yok. 41 typelib
+ve 37 şema dosyasının incelenmesi 18 paket daha ekledi; genişletilmiş döküm toplam 128 paketi
+tanımlıyor. Yalnızca kanıt amacıyla saklanan kopyada 101 farklı lisans metni dosyası var; bu
+döküm debug derlemesinden sonra eklendi. Sonraki çalışmada 88 tam Debian kaynak sürümü saklandı,
+201 arşiv referansı doğrulandı ve 289 kaynak dosyasının hashleri ayrıca kontrol edildi. Üç eski
+sürüm resmî Launchpad kayıtlarından alındı; bağımsız GPG doğrulaması iddia edilmiyor.
+AppRun, üretilmiş GTK kancası ve dış çalışma ortamının kaynak kimlikleri de asıl dosyalar ve
+derleme günlükleriyle eşleştirildi. Günlükler, üst projenin toplu bildiriminde bulunmayan mimalloc
+dahil altı statik bağımlılığı tanımlıyor. 3 Aralık tarihli envanter, güncellenen elfutils,
+GStreamer ve systemd paketlerini içerir. Linux'a özel bildirimde 128 Ubuntu paketi ve dokuz
+yardımcı bileşen için 237 ayrı metin vardır. Her derlemede `scripts/check-linux-appimage.py`,
+paketten çıkarılan masaüstü dosyalarını, sembolik bağlantıların hedeflerini, dış çalışma
+ortamını ve gömülü kaynakları incelenmiş envanterle ve depodaki dosyalarla karşılaştırır.
+Yeniden derlemede Fairbeam yürütülebilir dosyasının değişmesine izin verir ve çalışma
+ortamındaki 16 baytlık özet alanını maskeler. Bu denetim, ikili dosyanın bire bir yeniden
+üretilebildiğini kanıtlamaz.
 
 ## Deneysel masaüstü paketi derleme
 
-`src-tauri/tauri.linux.conf.json`, Linux üzerinde macOS paket hedeflerinin yerine Debian paketini seçer. Mevcut uygulama kimliğini, sürümünü ve kaynaklarını korur; güncelleyici dosyası üretimini kapatır. Bu, **önceden kurulmuş harici openEMS Python ortamını** kullanan geliştirici paketidir; bağımsız Linux sürümü değildir. Yönetilen ilk açılış kurulumu, AppImage ve Linux güncellemeleri bu yapılandırmada uygulanmaz. `tauri.release.conf.json` ile birleştirmeyin.
+`src-tauri/tauri.linux.conf.json`, Linux üzerinde macOS paket hedeflerinin yerine Debian paketini
+seçer. Mevcut uygulama kimliğini, sürümünü ve kaynaklarını korur; güncelleyici dosyası üretimini
+kapatır. Bu hâlâ imzasız geliştirici paketidir; AppImage güncelleme yolu değildir. Aşağıdaki
+tarihsel paket **harici openEMS Python ortamı** kullanmıştır. Güncel derlemeler yeni Linux
+yönetilen çalışma ortamı kaynaklarını devralır. Önceki paketle bu kurulum yolu sınanmadı. Ayrı AppImage yolu için `tauri.linux.release.conf.json` kullanın; bu deneysel
+Debian yapılandırmasını `tauri.release.conf.json` ile birleştirmeyin.
 
 Ubuntu 24.04 x86_64 üzerinde Rust ve [Tauri Linux gereksinimlerini](https://v2.tauri.app/start/prerequisites/) (WebKitGTK 4.1, GTK 3, OpenSSL, libxdo, Ayatana AppIndicator ve librsvg geliştirme paketleri), ayrıca `pkg-config` ve `patchelf` kurun. Kaynak kopyasında:
 
@@ -78,12 +297,17 @@ kurulumunu veya güncellemeleri doğrulamaz. Bu denetimin eklenmesi başarılı 
 gelmez; böyle bir sonuç belirtmeden önce başarılı iş akışı kaydını kanıt olarak saklayın.
 
 Masaüstü Rust bildirimleri Linux x64 bağımlılık ağacını da kapsar; iş akışı yüklemeden önce bunları
-denetler. Sistem GTK/WebKit kütüphaneleri ve harici çözücü ortamı dağıtım/kullanıcı tarafından
-yönetilir. “Klasörde göster”, `xdg-open` ile dosyanın bulunduğu dizini açar; dosyayı seçmez.
-Paket `xdg-utils` bağımlılığını içerir. Bu davranışı hedef grafik masaüstünde ayrıca doğrulayın;
+denetler. Bu Debian paketi dağıtımın yönettiği GTK/WebKit kütüphanelerine bağımlıdır; tarihsel
+harici çözücü ortamı kullanıcı tarafından yönetilir. Ayrı AppImage, yerel masaüstü kütüphanelerini
+içerir ve yayımdan önce kendi tam lisans/kaynak envanterini gerektirir. “Klasörde göster”,
+`xdg-open` ile dosyanın bulunduğu dizini açar; dosyayı seçmez. Debian paketi `xdg-utils`
+bağımlılığını içerir. Bu davranışı hedef grafik masaüstünde ayrıca doğrulayın;
 kaynak/yol testleri dosya yöneticisi entegrasyonunun kanıtı değildir.
 
 ## Gereksinimler
+
+Kalan bölümler ayrı kaynak kod/tarayıcı iş akışını açıklar. Buradaki derleyici ve Python
+gereksinimleri, yukarıdaki yönetilen ilk açılış yükleyicisi için geçerli değildir.
 
 - C/C++ derleyicisi ve geliştirme kütüphaneleri bulunan Linux (Debian 13 x86_64 test edilmiştir)
 - Geliştirme başlıkları ve `venv` içeren Python 3.10+; Python 3.12.14 test edilmiştir
@@ -205,6 +429,6 @@ Son yeni kurulan çalışma ortamı aynı testi 14,9 saniyede tekrarlamış, 7,2
 
 `npm run build` (TypeScript denetimi dahil), `npm run check:designer` ve `npm run check:exports` geçmiştir. Derleme, ana kod parçasının boyutu ve statik/dinamik içe aktarmaların birlikte kullanılması hakkında uyarılar vermiştir.
 
-Doğrudan içe aktarmalar ve geometri dışa aktarımı da geçmiştir. Varsayılan mesh sınırıyla tam Python test paketi 146,3 saniyede 799 testi tamamlamıştır: 778 başarılı, 20 atlandı, bir başarısız. Analitik dipol testi `DipoleTest.test_moment_method_reference`, beklenen 2,42–2,47 GHz aralığının dışında, yaklaşık 2,53 GHz'de rezonans öngörmektedir; MoM matrisi sayısal olarak tam ranklı değildir (2,44 GHz'de 100 üzerinden 99). Bu analitik referans, bilinen açık bir sorundur.
+Doğrudan içe aktarmalar ve geometri dışa aktarımı da geçmiştir. Varsayılan mesh sınırıyla tam Python test paketi 146,3 saniyede 799 testi tamamlamıştır: 778 başarılı, 20 atlandı, bir başarısız. Analitik dipol testi `DipoleTest.test_moment_method_reference`, beklenen 2,42–2,47 GHz aralığının dışında, yaklaşık 2,53 GHz'de rezonans öngörmektedir; MoM matrisi sayısal olarak tam ranklı değildir (2,44 GHz'de 100 üzerinden 99). Bu hata tarihsel kaynak sürümünde çözülmemişti. Sonraki Hallen düzeltmesi ve tam Windows/Linux testleri yukarıda kayıtlıdır; önceki çalıştırmanın sonucunu değiştirmez.
 
-Elle çalıştırılan tarayıcı test düzeneği ve `npm run check:scenarios -- --skip-run` bu yapılandırmada tarayıcı başlatamamıştır; dolayısıyla uygulama tarayıcı doğrulamaları, grafik etkileşim veya WebGL çizimi için başarılı sonuç iddiası yoktur. 30 Eylül kaynak çalıştırmasında yerel Tauri paketlemesi test edilmemiştir; yukarıdaki daha sonraki Ubuntu CI paketleme kanıtı ayrıdır. GPU hızlandırması, kurulu masaüstü davranışı, diğer Linux dağıtımları/mimarileri ve resmi Linux sürüm dağıtımı hâlâ doğrulanmamıştır.
+Elle çalıştırılan tarayıcı test düzeneği ve `npm run check:scenarios -- --skip-run` bu yapılandırmada tarayıcı başlatamamıştır; dolayısıyla uygulama tarayıcı doğrulamaları, grafik etkileşim veya WebGL çizimi için başarılı sonuç iddiası yoktur. 30 Eylül kaynak çalıştırmasında yerel Tauri paketlemesi test edilmemiştir; yukarıdaki daha sonraki Ubuntu CI paketleme kanıtı ayrıdır. GPU hızlandırması, kurulu masaüstü davranışı, diğer Linux dağıtımları/mimarileri ve resmî Linux sürüm dağıtımı o testin kapsamı dışındaydı.
