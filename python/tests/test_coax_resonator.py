@@ -16,7 +16,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -29,17 +28,7 @@ import numpy as np
 
 from fairbeam.procutil import popen_group, release_group, terminate_group
 from tests import coax_resonator_fixture as fixture
-
-
-def configurations():
-    return [(f"n{n}", n, 4, 2) for n in (8, 12, 16)] + [
-        ("n12_angular", 12, 8, 2), ("n12_enclosure", 12, 4, 3)]
-
-
-def forecast(meta, rate_mcps):
-    if not np.isfinite(rate_mcps) or rate_mcps <= 0:
-        raise ValueError("positive conservative measured throughput required")
-    return 1.15 * meta["native_cells"] * meta["max_timesteps"] / (rate_mcps * 1e6) + 20
+from tests.coax_resonator_fixture import audit_header, configurations, forecast
 
 
 def cap_seconds(cap_ns):
@@ -48,7 +37,7 @@ def cap_seconds(cap_ns):
     return cap_ns / 1e9
 
 
-def preflight(out, rate_mcps, kinds=fixture.KINDS):
+def preflight(out, rate_mcps, kinds=fixture.KINDS, seam=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
     rows = []
@@ -61,6 +50,8 @@ def preflight(out, rate_mcps, kinds=fixture.KINDS):
                              estimated_seconds=forecast(meta, rate_mcps)))
     record = dict(source_sha256=fixture.identity(), gates=fixture.GATES,
                   rate_mcps=rate_mcps, rows=rows, qualified=False)
+    if seam is not None:
+        record["runtime"] = fixture.runtime_identity(seam)
     fixture.save(out / "preflight.json", record)
     return record
 
@@ -84,24 +75,10 @@ def wait_owned(proc, seconds=1800):
             pass
 
 
-def audit_header(text, meta):
-    version = re.search(r"openEMS 64bit -- version (\S+)", text)
-    grid = re.search(r"FDTD simulation size: (\d+)x(\d+)x(\d+) --> (\d+) FDTD cells", text)
-    interval = re.search(r"Exact-endcriteria: evaluating the end criteria every (\d+) timestep", text)
-    if not version or not grid or not interval:
-        raise ValueError("native version/grid/end-criterion header missing")
-    if version[1] != "v0.37.0-rc3" or "fixed number of threads: 1" not in text:
-        raise ValueError("bundled rc3 engine and one native thread required")
-    if list(map(int, grid.groups()[:3])) != meta["reported_grid_lines"] or int(grid[4]) != meta["native_cells"]:
-        raise ValueError("native grid does not match the declared cylindrical allocation")
-    if int(interval[1]) != int(1 / (2 * 5.5e9 * meta["native"]["dt_s"])):
-        raise ValueError("native energy schedule does not match its recorded clock")
-    return dict(version=version[1], nyquist_interval=int(interval[1]), threads=1)
-
-
-def acquire_serial(out, n, kind, angular, margin, cap_s, rate_mcps):
+def acquire_serial(out, n, kind, angular, margin, cap_s, rate_mcps, seam=None):
     out = Path(out).resolve()
-    if out.exists():
+    worker_path = out.with_name(out.name + ".worker.json")
+    if out.exists() or worker_path.exists() or worker_path.is_symlink():
         raise ValueError(f"acquisition already exists: {out}")
     _, meta = fixture.build(n, kind, angular, margin, cap_s)
     estimate = forecast(meta, rate_mcps)
@@ -112,7 +89,9 @@ def acquire_serial(out, n, kind, angular, margin, cap_s, rate_mcps):
     command = [sys.executable, "-m", "tests.test_coax_resonator", "--fdtd", "--worker-case",
                "--case", kind, "--mesh", str(n), "--angular", str(angular), "--margin", str(margin),
                "--cap-ns", str(cap_s * 1e9), "--out", str(out)]
-    with log_path.open("w", encoding="utf-8") as log:
+    if seam is not None:
+        command.extend(["--windows-seam", seam])
+    with log_path.open("x", encoding="utf-8") as log:
         proc = popen_group(command, cwd=Path(__file__).resolve().parents[1],
                            stdout=log, stderr=subprocess.STDOUT,
                            env={**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"})
@@ -125,17 +104,19 @@ def acquire_serial(out, n, kind, angular, margin, cap_s, rate_mcps):
                 terminate_group(proc.pid, grace=0, job=proc.win_job)
                 proc.wait(timeout=15)
             release_group(proc)
-            fixture.save(out.with_name(out.name + ".worker.json"),
-                         dict(command=command, pid=proc.pid, exit_code=code,
-                              estimated_seconds=estimate, rate_mcps=rate_mcps,
-                              monotonic_seconds=time.monotonic() - started,
-                              wall_seconds=time.time() - wall))
+            record = dict(command=command, pid=proc.pid, exit_code=code,
+                          estimated_seconds=estimate, rate_mcps=rate_mcps,
+                          monotonic_seconds=time.monotonic() - started, wall_seconds=time.time() - wall)
+            with worker_path.open("x", encoding="utf-8") as worker:
+                worker.write(json.dumps(record, indent=2, allow_nan=False) + "\n")
     if code:
         raise RuntimeError(f"FDTD worker exit {code}; retained {log_path}")
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
-    report["native_header"] = audit_header(log_path.read_text(encoding="utf-8"), report)
+    report["native_header"] = audit_header(log_path.read_text(encoding="utf-8"), report, seam)
+    if seam is not None:
+        report["log_sha256"] = fixture.sha(log_path)
     fixture.save(out / "report.json", report)
-    return fixture.read(out)
+    return fixture.read(out, seam)
 
 
 class CoaxResonatorTests(unittest.TestCase):
@@ -318,6 +299,151 @@ class CoaxResonatorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fixture.study("unused", kinds=kinds)
 
+    def test_seam_requires_actual_loaded_path_and_distinguishes_rebuilds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dll = Path(temp).resolve() / "openEMS.dll"
+            dll.write_bytes(b"synthetic local build")
+            digest = fixture.sha(dll)
+            with patch.object(sys, "platform", "win32"), \
+                 patch.object(fixture.openEMS, "__version__", "0.37.0rc3"), \
+                 patch.dict(os.environ, {"OPENEMS_INSTALL_PATH": temp, fixture.SEAM_FLAG: "periodic"}), \
+                 patch.object(fixture, "loaded_openems_dll", return_value=dll) as loaded:
+                self.assertEqual(fixture.seam_identity(digest.upper())["build"], "local")
+                for token in ("candidate002", "0" * 64, fixture.SEAM_002_SHA256, "yes"):
+                    with self.assertRaises(ValueError):
+                        fixture.seam_identity(token)
+                with patch.object(fixture, "sha", return_value=fixture.SEAM_002_SHA256):
+                    self.assertEqual(fixture.seam_identity("candidate002")["build"], "candidate002")
+                loaded.return_value = dll.parent / "wrong" / dll.name
+                with self.assertRaisesRegex(ValueError, "path"):
+                    fixture.seam_identity(digest)
+                loaded.return_value = dll
+                with patch.dict(os.environ, {fixture.SEAM_FLAG: "1"}), self.assertRaises(ValueError):
+                    fixture.seam_identity(digest)
+                with patch.object(sys, "platform", "linux"), self.assertRaises(ValueError):
+                    fixture.seam_identity(digest)
+
+    def test_seam_reaudits_worker_log_and_declaration(self):
+        token = "candidate002"
+        meta = dict(kind="air_copper", reported_grid_lines=[13, 4, 82], native_cells=6396, max_timesteps=1000,
+                    native=dict(dt_s=6.595721063542681e-13), gates=fixture.GATES,
+                    runtime=dict(windows_seam=dict(build=token)), source_sha256=fixture.identity(),
+                    input_sha256="test", run=dict(engine="cpu", threads=1, exact_endcriteria=True))
+        text = (f"openEMS 64bit -- version {fixture.SEAM_VERSION}\nfixed number of threads: 1\n"
+                "FDTD simulation size: 13x4x82 --> 6396 FDTD cells\n"
+                "Exact-endcriteria: evaluating the end criteria every 137 timestep(s)\n"
+                f"{fixture.SEAM_MARKER}\n")
+        with self.assertRaises(ValueError):
+            audit_header(text, meta)
+        for bad in (text.replace(fixture.SEAM_VERSION, "v0.37.0-rc3"),
+                    text.replace(fixture.SEAM_MARKER, ""), text + fixture.SEAM_MARKER,
+                    text.replace("threads: 1", "threads: 10")):
+            with self.assertRaises(ValueError):
+                audit_header(bad, meta, token)
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "run"
+            out.mkdir()
+            log = out.with_suffix(".log")
+            log.write_text(text + json.dumps(meta, indent=2), encoding="utf-8")
+            worker = dict(command=["--windows-seam", token], exit_code=0,
+                          estimated_seconds=forecast(meta, 50), rate_mcps=50, monotonic_seconds=98, wall_seconds=99)
+            fixture.save(out.with_suffix(".worker.json"), worker)
+            fixture.save(out / "declared.json", {k: v for k, v in meta.items() if k not in ("run", "native")})
+            meta.update(native_header=audit_header(text, meta, token), log_sha256=fixture.sha(log))
+            fixture.audit_seam_record(out, meta, token)
+            fixture.save(out / "report.json", meta)
+            with patch.object(fixture, "runtime_identity", return_value={}), self.assertRaisesRegex(ValueError, "identity"):
+                fixture.read(out)
+            with self.assertRaisesRegex(ValueError, "gates"):
+                fixture.audit_seam_record(out, dict(meta, gates={}), token)
+            with self.assertRaisesRegex(ValueError, "max_timesteps"):
+                fixture.audit_seam_record(out, dict(meta, max_timesteps=999), token)
+            with self.assertRaisesRegex(ValueError, "worker output"):
+                fixture.audit_seam_record(out, dict(meta, data_sha256="other"), token)
+            for change in (dict(command=[]), dict(exit_code=1), dict(wall_seconds=1801)):
+                fixture.save(out.with_suffix(".worker.json"), {**worker, **change})
+                with self.assertRaisesRegex(ValueError, "worker"):
+                    fixture.audit_seam_record(out, meta, token)
+            fixture.save(out.with_suffix(".worker.json"), worker)
+            log.write_text(text + "changed", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "log"):
+                fixture.audit_seam_record(out, meta, token)
+
+    def test_seam_study_refuses_another_builds_preflight(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "preflight"
+            directory.mkdir()
+            record = dict(runtime={"windows_seam": {"build": "local"}}, gates=fixture.GATES,
+                          source_sha256=fixture.identity())
+            fixture.save(directory / "preflight.json", record)
+            with patch.object(fixture, "runtime_identity", return_value={"windows_seam": {"build": "candidate002"}}):
+                with self.assertRaisesRegex(ValueError, "preflight"):
+                    fixture.study(temp, kinds=["air_copper"], seam="candidate002")
+
+    def test_seam_study_checks_full_plan_and_physical_xml(self):
+        runtime = dict(windows_seam={"build": "local"})
+        with tempfile.TemporaryDirectory() as temp, patch.object(fixture, "runtime_identity", return_value=runtime):
+            root = Path(temp)
+            pre = root / "preflight"
+            plan = preflight(pre, 100, ["air_copper"], "test")
+            for row in plan["rows"]:
+                case = root / row["config"] / "air_copper"
+                case.mkdir(parents=True)
+                xml = pre / (row["config"] + "_air_copper.xml")
+                (case / "input.xml").write_bytes(xml.read_bytes())
+                fixture.save(case / "report.json", dict(row, runtime=runtime))
+            self.assertEqual(fixture.audit_seam_preflight(root, "test"), runtime["windows_seam"])
+            for rows in (plan["rows"][:-1], plan["rows"][::-1], [plan["rows"][0]] * 5):
+                fixture.save(pre / "preflight.json", dict(plan, rows=rows))
+                with self.assertRaisesRegex(ValueError, "preflight"):
+                    fixture.audit_seam_preflight(root, "test")
+            fixture.save(pre / "preflight.json", plan)
+            report = dict(row, runtime=runtime)
+            for change in (dict(cap_s=300e-9), dict(n=16)):
+                fixture.save(case / "report.json", {**report, **change})
+                with self.assertRaisesRegex(ValueError, "full-cap"):
+                    fixture.audit_seam_preflight(root, "test")
+            fixture.save(case / "report.json", report)
+            (case / "input.xml").write_text("<wrong/>", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "physical input"):
+                fixture.audit_seam_preflight(root, "test")
+            xml.write_text("<wrong/>", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "XML"):
+                fixture.audit_seam_preflight(root, "test")
+            xml.unlink()
+            with self.assertRaises(FileNotFoundError):
+                fixture.audit_seam_preflight(root, "test")
+
+    def test_seam_checks_slowest_forecast_before_starting_any_worker(self):
+        argv = ["coax", "--fdtd", "--cases", "air_copper", "--windows-seam", "candidate002", "--out", "unused"]
+        plan = dict(rows=[dict(estimated_seconds=t) for t in (300, 1801)])
+        with patch.object(sys, "argv", argv), patch.object(fixture, "seam_identity"), \
+             patch(__name__ + ".preflight", return_value=plan), patch(__name__ + ".acquire_serial") as start:
+            with self.assertRaisesRegex(ValueError, "forecast"):
+                main()
+            start.assert_not_called()
+
+    def test_seam_study_stops_after_first_mismatch(self):
+        argv = ["coax", "--fdtd", "--cases", "air_copper", "--windows-seam", "candidate002", "--out", "unused"]
+        plan = dict(rows=[dict(estimated_seconds=300)] * 5)
+        with patch.object(sys, "argv", argv), patch.object(fixture, "seam_identity"), \
+             patch(__name__ + ".preflight", return_value=plan), patch("builtins.print"), \
+             patch(__name__ + ".acquire_serial", return_value={"matches": False}) as start:
+            with self.assertRaisesRegex(ValueError, "n8"):
+                main()
+            self.assertEqual(start.call_count, 1)
+
+    def test_failed_worker_evidence_cannot_be_overwritten(self):
+        with tempfile.TemporaryDirectory() as temp, patch(__name__ + ".popen_group") as launch:
+            for suffix in (".log", ".worker.json"):
+                path = Path(temp) / ("test" + suffix)
+                path.write_bytes(b"retained")
+                with self.assertRaises((FileExistsError, ValueError)):
+                    acquire_serial(Path(temp) / "test", 8, "air_copper", 4, 2, fixture.CAP_S, 100)
+                self.assertEqual(path.read_bytes(), b"retained")
+                path.unlink()
+            launch.assert_not_called()
+
     def test_default_cap_round_trips_through_worker_nanoseconds(self):
         cap = cap_seconds(float(str(fixture.CAP_S * 1e9)))
         self.assertEqual(cap, fixture.CAP_S)
@@ -343,29 +469,47 @@ def main():
     parser.add_argument("--margin", type=int, default=2)
     parser.add_argument("--cap-ns", type=float, default=fixture.CAP_S * 1e9)
     parser.add_argument("--rate-mcps", type=float, default=20.)
+    parser.add_argument("--windows-seam", metavar="candidate002|SHA256",
+                        help="verify an isolated periodic-sheet Windows DLL for air_copper")
     parser.add_argument("--worker-case", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    seam = args.windows_seam
+    if seam is not None:
+        if ((args.case and args.case != "air_copper")
+                or ((args.preflight or not args.case) and args.cases != ["air_copper"])):
+            parser.error("--windows-seam requires --case air_copper or --cases air_copper for a study")
+        fixture.seam_identity(seam)
+        seam = seam.lower()
     if args.preflight:
-        record = preflight(args.out, args.rate_mcps, args.cases)
+        record = preflight(args.out, args.rate_mcps, args.cases, seam)
         print(json.dumps(dict(cases=len(record["rows"]),
                               max_forecast_seconds=max(r["estimated_seconds"] for r in record["rows"]))))
     elif args.analyse:
-        print(json.dumps(fixture.read(args.out) if args.case else fixture.study(args.out, kinds=args.cases), indent=2))
+        result = fixture.read(args.out, seam) if args.case else fixture.study(args.out, kinds=args.cases, seam=seam)
+        print(json.dumps(result, indent=2))
     elif args.worker_case:
         if not args.case:
             parser.error("worker requires a case")
         print(json.dumps(fixture.acquire(args.out, args.mesh, args.case, args.angular, args.margin,
-                                         cap_seconds(args.cap_ns)), indent=2))
+                                         cap_seconds(args.cap_ns), seam), indent=2))
     elif args.case:
         print(json.dumps(acquire_serial(args.out, args.mesh, args.case, args.angular, args.margin,
-                                        cap_seconds(args.cap_ns), args.rate_mcps), indent=2))
+                                        cap_seconds(args.cap_ns), args.rate_mcps, seam), indent=2))
     else:
-        preflight(args.out / "preflight", args.rate_mcps, args.cases)
+        plan = preflight(args.out / "preflight", args.rate_mcps, args.cases, seam)
+        if seam is not None and any(row["estimated_seconds"] > 1800 for row in plan["rows"]):
+            raise ValueError("seam study forecast exceeds 30 minutes for at least one case")
         for name, n, angular, margin in configurations():
             for kind in args.cases:
-                print(json.dumps(acquire_serial(args.out / name / kind, n, kind, angular, margin,
-                                                fixture.CAP_S, args.rate_mcps)), flush=True)
-        print(json.dumps(fixture.study(args.out, kinds=args.cases), indent=2))
+                row = acquire_serial(args.out / name / kind, n, kind, angular, margin,
+                                     fixture.CAP_S, args.rate_mcps, seam)
+                print(json.dumps(row), flush=True)
+                if seam is not None and not row["matches"]:
+                    raise ValueError(f"{name} failed the air_copper limits. Study stopped.")
+        result = fixture.study(args.out, kinds=args.cases, seam=seam)
+        print(json.dumps(result, indent=2))
+        if seam is not None and not result["air_copper"]["qualified"]:
+            raise ValueError("air_copper mesh or control comparison failed")
 
 
 if __name__ == "__main__":
