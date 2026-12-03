@@ -6,6 +6,10 @@ Qualification is limited to the quantities and physical assumptions below. Each 
 
 ## Accepted scopes
 
+For a separate opt-in Windows experiment on conductor loss in the air-filled
+coax, see [Periodic conducting sheets and PMC ends](coax-periodic-sheets.md).
+Its results do not change the qualification of any bundled runtime below.
+
 | Example / page | Declared model and accepted quantity | Final result | Reproduction source |
 |---|---|---|---|
 | 6.1 / 280 | Ideal axisymmetric half-wave PTFE-filled TEM, opaque PEC backing, PMC open ends; dielectric-loss frequency and unloaded Q | 4.999940440 GHz / Q=2506.838519 | [PR #76](https://github.com/ismailakdag/fairbeam/pull/76), [PR #77](https://github.com/ismailakdag/fairbeam/pull/77) |

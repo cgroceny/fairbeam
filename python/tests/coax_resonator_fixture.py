@@ -15,6 +15,10 @@ import json
 import math
 import os
 from pathlib import Path
+import re
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
 import numpy as np
@@ -36,6 +40,10 @@ GATES = dict(f_target=.002, q_target=.03, f_mesh=.0005, q_mesh=.02,
              energy_log_rms=.4, energy_q_uncertainty=.03)
 SCOPE = ("Ideal axisymmetric half-wave TEM, opaque PEC backing, PMC open ends; "
          "unloaded Q, constant dielectric conductivity, declared sheet surrogate")
+SEAM_VERSION = "v0.37.0-rc3-11-g12cd91d"
+SEAM_002_SHA256 = "d70836fac2bcd49000655d70f83d035b05f5fe204cde6b3a286e2f7740912272"
+SEAM_FLAG = "OPENEMS_EXPERIMENTAL_CLOSED_ALPHA_SHEETS"
+SEAM_MARKER = "Experimental periodic conducting-sheet topology enabled"
 
 
 def save(path, value):
@@ -57,7 +65,46 @@ def identity():
     return {name: sha(root / name) for name in names}
 
 
-def runtime_identity():
+def loaded_openems_dll():
+    """Query the module already loaded by the bindings. Never load a DLL to check it."""
+    import ctypes as ct
+    from ctypes import wintypes as wt
+    kernel = ct.WinDLL("kernel32")
+    kernel.GetModuleHandleW.argtypes = [wt.LPCWSTR]
+    kernel.GetModuleHandleW.restype = wt.HMODULE
+    kernel.GetModuleFileNameW.argtypes = [wt.HMODULE, wt.LPWSTR, wt.DWORD]
+    kernel.GetModuleFileNameW.restype = wt.DWORD
+    handle = kernel.GetModuleHandleW("openEMS.dll")
+    buf = ct.create_unicode_buffer(32768)
+    if not handle or not 0 < kernel.GetModuleFileNameW(handle, buf, len(buf)) < len(buf):
+        raise ValueError("cannot identify the loaded openEMS.dll")
+    return Path(buf.value).resolve(strict=True)
+
+
+def seam_identity(option):
+    if sys.platform != "win32" or os.environ.get(SEAM_FLAG) != "periodic":
+        raise ValueError(f"Windows and {SEAM_FLAG}=periodic required")
+    if option == "candidate002":
+        if openEMS.__version__ != "0.37.0rc3":
+            raise ValueError("candidate002 requires the original 0.37.0rc3 bindings")
+        expected = SEAM_002_SHA256
+    elif re.fullmatch(r"[0-9a-fA-F]{64}", option) and option.lower() != SEAM_002_SHA256:
+        expected = option.lower()
+    else:
+        raise ValueError("use candidate002 or the SHA-256 of a distinct local build")
+    prefix = Path(os.environ.get("OPENEMS_INSTALL_PATH", ""))
+    if not prefix.is_absolute():
+        raise ValueError("set OPENEMS_INSTALL_PATH to the absolute isolated runtime directory")
+    path = loaded_openems_dll()
+    if path != prefix.resolve() / "openEMS.dll" or sha(path) != expected:
+        raise ValueError("loaded openEMS.dll path or SHA-256 differs from the requested build")
+    overlays = ("CPU_PHASE_DISPATCH", "CPU_UPML_CURSOR", "CPU_UPML_ROWS", "HDF5_TD_BATCH")
+    return dict(build="candidate002" if option == "candidate002" else "local",
+                dll=str(path), sha256=expected, topology="periodic",
+                overlays={key: os.environ.get("OPENEMS_EXPERIMENTAL_" + key) for key in overlays})
+
+
+def runtime_identity(seam=None):
     """Fingerprint the imported bindings and configured native libraries."""
     binding = Path(openEMS.__file__).parent
     files = list(binding.glob("*.pyd")) + list(binding.glob("*.so"))
@@ -69,7 +116,60 @@ def runtime_identity():
     hashes = {str(path.resolve()): sha(path) for path in sorted(set(files)) if path.is_file()}
     if not hashes:
         raise ValueError("native runtime identity is unavailable")
-    return dict(binding_version=openEMS.__version__, files=hashes)
+    record = dict(binding_version=openEMS.__version__, files=hashes)
+    if seam is not None:
+        record["windows_seam"] = seam_identity(seam)
+    return record
+
+
+def audit_header(text, meta, seam=None):
+    version = re.search(r"openEMS 64bit -- version (\S+)", text)
+    grid = re.search(r"FDTD simulation size: (\d+)x(\d+)x(\d+) --> (\d+) FDTD cells", text)
+    interval = re.search(r"Exact-endcriteria: evaluating the end criteria every (\d+) timestep", text)
+    if not version or not grid or not interval:
+        raise ValueError("native version/grid/end-criterion header missing")
+    expected = "v0.37.0-rc3" if seam is None else SEAM_VERSION
+    if version[1] != expected or "fixed number of threads: 1" not in text:
+        raise ValueError(f"{expected} engine and one native thread required")
+    if seam is not None and (text.splitlines().count(SEAM_MARKER) != 1
+                             or text.count("openEMS 64bit -- version ") != 1
+                             or re.findall(r"fixed number of threads: (\d+)", text) != ["1"]):
+        raise ValueError("expected one activated periodic sheet worker")
+    if list(map(int, grid.groups()[:3])) != meta["reported_grid_lines"] or int(grid[4]) != meta["native_cells"]:
+        raise ValueError("native grid does not match the declared cylindrical allocation")
+    if int(interval[1]) != int(1 / (2 * 5.5e9 * meta["native"]["dt_s"])):
+        raise ValueError("native energy schedule does not match its recorded clock")
+    return dict(version=version[1], nyquist_interval=int(interval[1]), threads=1)
+
+
+def audit_seam_record(out, meta, seam):
+    declared = json.loads((out / "declared.json").read_text(encoding="utf-8"))
+    added = {"run", "native", "data_sha256", "completed_at_utc", "native_header", "log_sha256"}
+    if set(declared) != set(meta) - added:
+        raise ValueError("seam declaration fields differ from report")
+    for key in declared:
+        if declared[key] != meta[key]:
+            raise ValueError(f"seam declaration and report differ for {key}")
+    run = meta["run"]
+    if (meta["kind"] != "air_copper" or run["engine"] != "cpu" or run["threads"] != 1
+            or not run["exact_endcriteria"]):
+        raise ValueError("seam experiment requires air_copper and one exact CPU thread")
+    worker = json.loads(out.with_name(out.name + ".worker.json").read_bytes())
+    if (worker["command"][-2:] != ["--windows-seam", seam] or worker["exit_code"] != 0
+            or worker["estimated_seconds"] != forecast(meta, worker["rate_mcps"])
+            or any(not 0 <= worker[key] <= 1800 for key in
+                   ("estimated_seconds", "monotonic_seconds", "wall_seconds"))):
+        raise ValueError("seam worker opt-in, exit status or deadline mismatch")
+    log = out.with_name(out.name + ".log").read_bytes()
+    text = log.decode("utf-8")
+    if (hashlib.sha256(log).hexdigest() != meta["log_sha256"]
+            or audit_header(text, meta, seam) != meta["native_header"]):
+        raise ValueError("seam worker log or audited header changed")
+    # The worker prints its complete report last. The parent adds only these two fields.
+    printed = text.rfind("\n{")
+    worker_meta = {k: v for k, v in meta.items() if k not in ("native_header", "log_sha256")}
+    if printed < 0 or json.loads(text[printed:]) != worker_meta:
+        raise ValueError("seam worker output differs from the report")
 
 
 def reference(kind):
@@ -248,11 +348,13 @@ def energy_decay(t, energy, f_hz, *, phase_corrected=False):
                 plain_log_fit=result, phase_corrected=True, frequency_from_field_hz=float(f_hz))
 
 
-def acquire(out, n, kind, angular=4, margin=2, cap_s=CAP_S):
+def acquire(out, n, kind, angular=4, margin=2, cap_s=CAP_S, seam=None):
+    if seam is not None and kind != "air_copper":
+        raise ValueError("Windows seam study is limited to air_copper")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
     source = identity()
-    runtime = runtime_identity()
+    runtime = runtime_identity(seam)
     sim, meta = build(n, kind, angular, margin, cap_s)
     sim.fdtd.Write2XML(str(out / "input.xml"))
     meta.update(source_sha256=source, runtime=runtime, input_sha256=sha(out / "input.xml"), gates=GATES,
@@ -270,7 +372,7 @@ def acquire(out, n, kind, angular=4, margin=2, cap_s=CAP_S):
     np.savez_compressed(out / "data.npz", t=traces[0][:, 0], u=np.array([v[:, 1] for v in traces]),
                         energy_t=energy_steps * stats[1], energy=run_energy[:, 3],
                         progress_t=run_energy[:, 1] * stats[1])
-    if source != identity() or runtime != runtime_identity():
+    if source != identity() or runtime != runtime_identity(seam):
         raise RuntimeError("source/runtime changed during acquisition")
     meta.update(run=sim.run_stats, native=dict(cells=int(stats[0]), dt_s=float(stats[1]),
                 timesteps=int(stats[2]), numerical_time_s=float(stats[3]), iteration_wall_s=float(stats[4])),
@@ -279,14 +381,16 @@ def acquire(out, n, kind, angular=4, margin=2, cap_s=CAP_S):
     return meta
 
 
-def read(out):
+def read(out, seam=None):
     out = Path(out)
     meta = json.loads((out / "report.json").read_text(encoding="utf-8"))
     if meta["source_sha256"] != identity() or meta["gates"] != GATES:
         raise ValueError("source/protocol identity changed; old cohorts must remain separate")
-    if meta["runtime"] != runtime_identity():
+    if meta["runtime"] != runtime_identity(seam):
         raise ValueError("native runtime identity changed")
-    if meta.get("native_header", {}).get("version") != "v0.37.0-rc3":
+    if seam is not None:
+        audit_seam_record(out, meta, seam)
+    elif meta.get("native_header", {}).get("version") != "v0.37.0-rc3":
         raise ValueError("audited native engine header required")
     if sha(out / "input.xml") != meta["input_sha256"] or sha(out / "data.npz") != meta["data_sha256"]:
         raise ValueError("input/data identity changed")
@@ -344,20 +448,70 @@ def read(out):
                       matches=bool(stopped and clock_ok and grid_ok and field_ok and energy_ok))
     else:
         result["matches"] = False
+    if seam is not None:
+        result["windows_seam"] = meta["runtime"]["windows_seam"]
     save(out / "comparison.json", result)
     return result
 
 
-def study(root, meshes=(8, 12, 16), kinds=KINDS):
+def configurations():
+    return [(f"n{n}", n, 4, 2) for n in (8, 12, 16)] + [
+        ("n12_angular", 12, 8, 2), ("n12_enclosure", 12, 4, 3)]
+
+
+def forecast(meta, rate_mcps):
+    if not np.isfinite(rate_mcps) or rate_mcps <= 0:
+        raise ValueError("positive conservative measured throughput required")
+    return 1.15 * meta["native_cells"] * meta["max_timesteps"] / (rate_mcps * 1e6) + 20
+
+
+def physical_xml(path):
+    # CSXCAD can choose fresh display colors when serializing the same model.
+    return ET.canonicalize(from_file=path, exclude_tags={"FillColor", "EdgeColor"})
+
+
+def audit_seam_preflight(root, seam):
+    pre = root / "preflight"
+    plan = json.loads((pre / "preflight.json").read_bytes())
+    configs = configurations()
+    if (plan.get("runtime") != runtime_identity(seam) or plan["gates"] != GATES
+            or plan["source_sha256"] != identity() or plan.get("qualified") is not False
+            or len(plan.get("rows", [])) != len(configs)):
+        raise ValueError("seam study differs from its preflight")
+    with tempfile.TemporaryDirectory() as scratch:
+        for row, (name, n, angular, margin) in zip(plan["rows"], configs):
+            sim, expected = build(n, "air_copper", angular, margin, CAP_S)
+            xml = pre / f"{name}_air_copper.xml"
+            seconds = forecast(expected, plan["rate_mcps"])
+            if seconds > 1800 or row != dict(config=name, **expected, xml_sha256=sha(xml),
+                                             estimated_seconds=seconds):
+                raise ValueError(f"invalid seam preflight row, forecast or XML for {name}")
+            case = root / name / "air_copper"
+            report = json.loads((case / "report.json").read_bytes())
+            if (report.get("runtime") != plan["runtime"]
+                    or any(report.get(key) != value for key, value in expected.items())):
+                raise ValueError(f"{name} does not match the full-cap preflight")
+            rebuilt = Path(scratch) / f"{name}.xml"
+            sim.fdtd.Write2XML(str(rebuilt))
+            if not physical_xml(rebuilt) == physical_xml(xml) == physical_xml(case / "input.xml"):
+                raise ValueError(f"{name} physical input differs from the protocol or preflight")
+    return plan["runtime"]["windows_seam"]
+
+
+def study(root, meshes=(8, 12, 16), kinds=KINDS, seam=None):
     root = Path(root)
     if len(meshes) != 3 or list(meshes) != sorted(set(meshes)) or any(n not in (8, 12, 16) for n in meshes):
         raise ValueError("three distinct increasing meshes required")
     if not kinds or len(kinds) != len(set(kinds)) or any(k not in KINDS for k in kinds):
         raise ValueError("distinct supported loss cases required")
+    if seam is not None and tuple(kinds) != ("air_copper",):
+        raise ValueError("Windows seam study is limited to air_copper")
+    if seam is not None:
+        build_id = audit_seam_preflight(root, seam)
     result = {}
     for kind in kinds:
-        rows = [read(root / f"n{n}" / kind) for n in meshes]
-        controls = [read(root / f"n{meshes[1]}_{name}" / kind) for name in ("angular", "enclosure")]
+        rows = [read(root / f"n{n}" / kind, seam) for n in meshes]
+        controls = [read(root / f"n{meshes[1]}_{name}" / kind, seam) for name in ("angular", "enclosure")]
         for row, expected in zip(rows + controls, [(n, 4, 2) for n in meshes] +
                                  [(meshes[1], 8, 2), (meshes[1], 4, 3)]):
             if (row["n"], row["angular"], row["margin"]) != expected:
@@ -375,5 +529,9 @@ def study(root, meshes=(8, 12, 16), kinds=KINDS):
                              and c["q_control_rel"] <= GATES["q_control"] for c in changes))
         result[kind] = dict(meshes=rows, controls=controls, control_changes=changes,
                             qualified=bool(qualified), scope=SCOPE)
+        if seam is not None:
+            if any(row["windows_seam"] != build_id for row in rows + controls):
+                raise ValueError("mixed seam study builds")
+            result[kind]["windows_seam"] = build_id
     save(root / "comparison.json", result)
     return result
