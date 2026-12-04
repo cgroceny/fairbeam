@@ -1,0 +1,34 @@
+{
+  "_comment": "Config for scripts/plot_report.py. Paths are relative to this file's folder joined with results_dir, unless absolute. Frequencies in GHz. paper_band / paper_modes are optional targets taken from the paper's text or tables.",
+  "results_dir": "../results",
+  "out_dir": "../report/figs",
+  "title": "Patch: tuning the inset depth",
+  "panorama_title": "Inset depth scan (green band = paper target)",
+  "threshold_db": -10,
+  "paper_band": [2.40, 2.48],
+  "paper_modes": [2.44],
+  "f_range": [2.0, 3.0],
+  "db_range": [-40, 2],
+  "zin_range": [-100, 150],
+  "port": 1,
+  "label_params": ["inset"],
+  "trend": "inset",
+  "groups": [
+    {
+      "title": "(a) Inset depth",
+      "curves": [
+        {"file": "inset-patch--inset-6.json", "color": "#5d6d7e"},
+        {"file": "inset-patch--inset-8.json", "color": "#1f4e9c"},
+        {"file": "inset-patch--inset-10.json", "color": "#c0392b", "label": "inset 10 mm (best)"}
+      ]
+    },
+    {
+      "title": "(b) Mesh check of the best variant",
+      "curves": [
+        {"file": "inset-patch--mesh-20.json", "label": "20 cells/lambda"},
+        {"file": "inset-patch--mesh-30.json", "label": "30 cells/lambda"},
+        {"file": "inset-patch--mesh-40.json", "label": "40 cells/lambda"}
+      ]
+    }
+  ]
+}

@@ -784,6 +784,10 @@ PROMPTS = [
     {"name": "review_result", "title": "Review a result",
      "description": "Explain a simulation result: matching, bandwidth, impedance, pattern and caveats",
      "arguments": [{"name": "result", "description": "result file name or run id", "required": True}]},
+    {"name": "reproduce_paper", "title": "Reproduce a paper",
+     "description": "Rebuild an antenna or RF design from a paper, simulate it and compare with the paper's results",
+     "arguments": [{"name": "paper", "description": "the paper: a file path, a link or a title, plus which design to reproduce", "required": True},
+                   {"name": "focus", "description": "what to compare, e.g. S11 and gain at 2.45 GHz (optional)", "required": False}]},
 ]
 
 
@@ -799,6 +803,22 @@ def prompt_messages(name: str, args: dict) -> list:
                 "engineer: where it resonates, how well it is matched and over what bandwidth, the input impedance, the far-field "
                 "figures if present, and whether the run converged. Point out what would make the numbers more trustworthy "
                 "(mesh convergence, boundary distance).")
+    elif name == "reproduce_paper":
+        focus = f" Focus on: {args['focus']}." if args.get("focus") else ""
+        text = (f"Reproduce the design in this paper with Fairbeam: {args.get('paper', '')}.{focus} "
+                "1) Read the paper and its figures; list every dimension, material (eps_r, tan_d and the frequency it is given at), "
+                "the feed and port, the band and the results it reports (S11, bandwidth, gain, efficiency), and every assumption "
+                "it leaves out. Ask the user for anything you cannot find instead of guessing silently. "
+                "2) Check the formulas the design rests on for typos, unit or dB/linear mistakes before using them. "
+                "3) Estimate the resonance with closed forms. "
+                "4) Build a parametric design (design_format_guide, create_design, update_design; mm and GHz), run check_design "
+                "and fix every error, then render_design and compare the picture with the paper's figure; fix the geometry until "
+                "they match. 5) estimate_run and tell the user the expected time before running; run a coarse simulation first. "
+                "6) get_results and put paper, closed form and simulation side by side (resonance shift in %, min S11, -10 dB "
+                "band, gain). 7) For each deviation, name the likely cause (mesh, boundary distance, end criterion, port model, "
+                "conductor or substrate loss, finite ground, or the paper itself) and what run would test it. "
+                "Say that the numbers are simulations, not measurements. The fairbeam-research skills, when installed, "
+                "describe each step in detail.")
     else:
         raise KeyError(name)
     return [{"role": "user", "content": {"type": "text", "text": text}}]

@@ -1,0 +1,171 @@
+# model_spec.yaml template for the paper-parser skill.
+# Adapted from cst-paper-sim-skills by Neil2DP (MIT); see agent-skills/NOTICE.md.
+#
+# Conventions
+# - Lengths in mm, frequencies in GHz (Fairbeam's canonical units; 7.1 MHz = 0.0071).
+# - Every dimension is a named variable using the paper's symbol (an ASCII identifier, so it can
+#   become a Fairbeam parameter key), with its value and its source.
+# - source: "text p.3", "Table I", "Fig. 2 label", "Fig. 2 scaled from Lg", "Eq. (4)", "assumed".
+# - confidence: high (text or table), medium (figure label), low (scaled from a figure or assumed).
+# - Delete sections that do not apply; never delete a missing value silently: put it under missing.
+
+paper:
+  title: ""
+  authors: ""
+  venue: ""            # journal or conference, volume, year
+  doi: ""
+  reproduction_scope: ""   # e.g. "single element, S11 and broadside gain; array not reproduced"
+  completeness: yellow     # green | yellow | red, with a one-line reason below
+  completeness_reason: ""
+
+antenna:
+  type: ""             # e.g. probe-fed rectangular patch, ME dipole, printed monopole, horn
+  operating_principle: ""   # one or two sentences: what radiates, what sets the resonance
+  polarization: ""     # linear (axis), RHCP, LHCP, dual
+
+parameters:            # one entry per paper symbol; these become Fairbeam params
+  - var: Wp
+    value: 38.0
+    unit: mm           # mm | GHz | "" for unitless | deg
+    meaning: "patch width"
+    source: "Table I"
+    confidence: high
+  - var: f0
+    value: 2.45
+    unit: GHz
+    meaning: "design frequency"
+    source: "text p.2"
+    confidence: high
+  # derived values: give the expression instead of value
+  - var: Lg
+    expr: "Wp + 6*h"
+    unit: mm
+    meaning: "ground size"
+    source: "assumed, not given in the paper"
+    confidence: low
+
+layers:                # bottom to top
+  - name: ground
+    kind: metal        # metal | dielectric | air
+    material: copper
+    z_bottom_mm: 0
+    thickness_mm: 0.035
+  - name: substrate
+    kind: dielectric
+    material: RO4003C
+    z_bottom_mm: 0
+    thickness_mm: {var: h}
+
+geometry:              # every metal and dielectric part
+  - name: patch
+    layer: top
+    material: copper
+    shape: rectangle   # rectangle | polygon | circle | cylinder | wire | slot | other
+    dimensions: {width: Wp, length: Lp}
+    position: "centered at origin"
+    fairbeam_primitive: box     # box | polygon | linpoly | cylinder | wire | cone | sphere | polyhedron
+    cuts: []           # slots, notches: [{shape: rectangle, dimensions: {...}, position: ...}]
+    source: "Fig. 1, Table I"
+  - name: ground
+    finite: true       # false: infinite ground in the paper's simulation (map to a PEC boundary)
+    dimensions: {width: Lg, length: Lg}
+    source: ""
+
+materials:
+  - name: RO4003C
+    kind: dielectric
+    eps_r: 3.55
+    tan_d: 0.0027
+    tan_d_freq_ghz: 10        # the frequency the datasheet gives tan d at; it matters in openEMS
+    eps_r_kind: design        # design | process | measured | unknown
+    source: "text p.2 / Rogers datasheet"
+  - name: copper
+    kind: metal
+    model_in_paper: PEC       # PEC | lossy | unknown
+    conductivity_s_per_m: 5.8e7
+    thickness_mm: 0.035
+    source: "assumed"
+
+feed:
+  type: coax_probe            # coax_probe | sma_edge | microstrip | cpw | aperture | waveguide | other
+  connector: "SMA, visible in Fig. 6 photo"
+  z_ref_ohm: 50
+  position: {x: 0, y: yf}
+  de_embedding: "not mentioned"
+  fairbeam_port: lumped       # lumped | waveguide | microstrip (experimental) | cpw (experimental) | coaxial (experimental)
+  fairbeam_port_note: "lumped port from ground (z=0) to patch (z=h) at the probe position"
+
+boundaries:
+  in_paper: "open (radiation)"   # open | PML | periodic unit cell | infinite ground | symmetry plane
+  fairbeam: PML_8                # MUR | PML_8 | PEC | PMC, or a list of six: x- x+ y- y+ z- z+
+  symmetry: none
+  notes: ""
+
+simulation_in_paper:
+  software: ""                # CST MWS | HFSS | FEKO | openEMS | not stated
+  solver: ""                  # time domain | frequency domain | MoM | not stated
+  band_ghz: [2.0, 3.0]
+  mesh: "not stated"
+  convergence: "not stated"
+
+fairbeam_simulation:          # proposal; the design's simulation block
+  f_min_ghz: 1.8
+  f_max_ghz: 3.2
+  end_criteria_db: -50        # -40 for the first coarse look
+  mesh_hints:                 # map to mesh.overrides in the design
+    cells_per_wavelength: null
+    pad_mm: null              # air to the open boundary; default lambda/4 at f_min
+  far_field_ghz: [2.45]
+
+formulas:                     # load-bearing ones go to the paper-formula-falsify skill
+  - id: eq4
+    latex: "L = c / (2 f_0 \\sqrt{\\varepsilon_{eff}}) - 2\\Delta L"
+    symbols: {L: "patch length, mm", f0: "design frequency, GHz"}
+    validity: "thin substrate, h << lambda"
+    load_bearing: true
+    source: "Eq. (4)"
+
+benchmarks:                   # what the paper reports; each one is compared later
+  - quantity: resonance_ghz   # resonance_ghz | s11_min_db | band_10db_ghz | fractional_bw | zin_ohm |
+                              # gain_dbi | realized_gain_dbi | directivity_dbi | efficiency |
+                              # hpbw_deg | sll_db | fbr_db | axial_ratio_db
+    value: 2.45
+    kind: measured            # simulated | measured
+    source: "Fig. 5"
+    reading_uncertainty: "+-0.02 GHz"
+  - quantity: band_10db_ghz
+    value: [2.38, 2.53]
+    kind: simulated
+    source: "Fig. 5"
+  - quantity: gain_dbi
+    value: 6.8
+    at_ghz: 2.45
+    kind: measured
+    gain_type: "not stated"   # gain | realized gain | directivity | not stated
+    source: "Fig. 7"
+
+figure_extractions:           # what was read from each figure
+  - figure: "Fig. 1"
+    content: "exploded view"
+    findings: "single-layer probe-fed patch; ground covers the whole board underside"
+  - figure: "Fig. 2"
+    content: "dimension drawing"
+    findings: "yf = 7.5 mm read from label; slot width ws scaled from Wp (about 1.0 mm)"
+    scaled_values: [ws]
+
+conflicts:                    # text vs table vs figure
+  - item: ""
+    values: {}
+    chosen: ""
+    reason: ""
+
+assumptions:
+  - "Copper thickness not given; 35 um assumed (built as a sheet by Fairbeam)."
+  - "tan d given at 10 GHz; the value is kept and tan_d_freq set to f0 (laminate tan d changes slowly,
+    while tan_d_freq: 10 would make the constant-conductivity model about 4x too lossy at 2.45 GHz)."
+  - "SMA connector not modeled; lumped port at the probe."
+
+missing:
+  - item: "ground size"
+    impact: "shifts resonance slightly, changes back radiation"
+    plan: "assume Wp + 6h, sweep later"
