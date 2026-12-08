@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => ({
   // Prebundle lazy workspace/editor dependencies before first use. Vite discovering one on
   // demand reloads the page; splitting CodeMirror imports across optimizer generations can also
   // make an extension from one copy incompatible with an EditorState from another.
-  optimizeDeps: { include: ["lucide-solid", "three", "three/addons/controls/OrbitControls.js",
+  optimizeDeps: { include: ["lucide-solid", "three", "three/addons/controls/OrbitControls.js", "three/addons/controls/TransformControls.js",
     "three/addons/environments/RoomEnvironment.js", "three/addons/renderers/CSS2DRenderer.js", "fflate",
     "@codemirror/state", "@codemirror/view", "@codemirror/commands", "@codemirror/lang-python",
     "@codemirror/language", "@codemirror/search", "@codemirror/lint", "@lezer/highlight"] },

@@ -190,10 +190,19 @@ def cmd_run(args):
 
     if args.server is not None:
         return cmd_run_server(args)
+    model_path = Path(args.model)
+    try:
+        with model_path.open("rb") as source:
+            if model_path.suffix.lower() == ".fb":
+                raise ValueError(f"{model_path.name} is a Fairbeam desktop project. Open it in Fairbeam, "
+                                 "switch to the design view and choose Export > Current design JSON. "
+                                 "Pass the exported .design.json file to 'fairbeam run'.")
+            args._saved_source = source.read()
+    except FileNotFoundError:
+        raise ValueError(f"model file not found: {model_path}") from None
     _default_folders(args)
-    args._saved_source = Path(args.model).read_bytes()
     module, sim, params, slug, label = _build(args)
-    if Path(args.model).read_bytes() != args._saved_source:
+    if model_path.read_bytes() != args._saved_source:
         raise ValueError("model changed while building; run again from saved input")
     sim_path = str(Path(args.sim_root) / slug)
     with mark_running(sim_path):  # `fairbeam clean-sim` leaves the raw folder alone meanwhile
@@ -924,7 +933,7 @@ def main(argv=None):
     folders = cli_defaults(REPO)
 
     def model_args(p):
-        p.add_argument("model", help="path to a model .py file")
+        p.add_argument("model", help="path to a .py model or .design.json design")
         p.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a model parameter")
         p.add_argument("--name", help="bundle file name (without .json)")
         p.add_argument("--label", help="display name of the result (default: the model's name and parameters)")

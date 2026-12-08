@@ -197,6 +197,8 @@
          {"kind": "cone", "axis": "z", "center": [1, 2], "bottom_radius": 2, "top_radius": 1, "range": [3, 8]},
          {"kind": "torus", "axis": "x", "center": [1, 2, 3], "major_radius": 4, "minor_radius": 1},
          {"kind": "wire", "points": [[1, 2, 3], [3, 5, 8], [5, 6, 9]], "radius": 0.2}]}}},
+    {"name": "excluded middle solid stays out of the quick and native geometry",
+     "set": {"parts[1].simulation_enabled": false}},
     {"name": "move after sheet cuts",
      "set": {"parts[2].cuts": [{"start": [-1, "-L/4", "h"], "stop": [1, "L/4", "h"]}],
        "parts[2].transforms": [{"type": "move", "offset": ["W", "-L", "h"]}]}},
@@ -341,6 +343,8 @@
   "cases": [
     {"name": "wideband input rejects unsupported model", "set": {"materials[1].dispersion": {"model": "drude"}}, "expect": ["error|dispersion|materials.substrate.dispersion"]},
     {"name": "wideband datasheet outside the band", "set": {"materials[1].dispersion": {"model": "djordjevic-sarkar"}, "materials[1].tan_d_freq": 10}, "expect": ["warning|dispersion-band|materials.substrate.tan_d_freq"]},
+    {"name": "malformed solid simulation switch", "set": {"parts[1].simulation_enabled": "false"}, "expect": ["error|expr|parts[1].simulation_enabled"]},
+    {"name": "excluded conductors cannot excite or radiate", "set": {"parts[1].simulation_enabled": false, "parts[2].simulation_enabled": false}, "expect": ["error|no-metal|parts", "warning|port-floating|ports[0].start", "warning|port-floating|ports[0].stop"]},
     {"name":"planar port excitation cannot follow propagation","set":{"ports":[{"type":"microstrip","number":1,"direction":"x","excitation_direction":"x","start":[0,-1,1],"stop":[10,1,0],"conductor":"copper","measurement_shift":5}]},"expect":["error|planar-port|ports[0]"]},
     {"name":"planar real reference must be positive","set":{"ports":[{"type":"microstrip","number":1,"direction":"x","excitation_direction":"z","start":[0,-1,1],"stop":[10,1,0],"conductor":"copper","measurement_shift":5,"reference_ohm":0}]},"expect":["error|planar-port|ports[0]"]},
     {"name":"CPW gap must be positive","set":{"ports":[{"type":"cpw","number":1,"direction":"x","excitation_direction":"y","start":[0,-1,1],"stop":[10,1,1],"gap":0,"conductor":"copper","measurement_shift":5}]},"expect":["error|planar-port|ports[0]"]},

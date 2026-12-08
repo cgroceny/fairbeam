@@ -197,7 +197,7 @@ def _resolve_design(design, overrides: dict | None):
             raise FEMGeometryError("parameter overrides require a Fairbeam design")
         return None, [], {"id": "vacuum-control", "name": "Vacuum control"}
 
-    from .design import (check_design, design_params, read_design, resolve_names, resolve_parts)
+    from .design import (check_design, design_params, read_design, resolve_names, resolve_parts, simulation_parts)
     from .model import resolve_params
 
     if isinstance(design, (str, Path)):
@@ -209,7 +209,7 @@ def _resolve_design(design, overrides: dict | None):
     else:
         raise FEMGeometryError("design must be a Fairbeam design dictionary, .design.json path, or None")
     check_design(data)
-    for index, part in enumerate(data.get("parts", [])):
+    for index, part in simulation_parts(data):
         for field in ("transforms", "cuts", "booleanHistory"):
             if part.get(field):
                 raise FEMGeometryError(

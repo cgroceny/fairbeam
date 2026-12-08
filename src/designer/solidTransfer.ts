@@ -136,7 +136,7 @@ const PARAM_KEYS = new Set(["key", "default", "expr", "label", "unit", "descript
 const MATERIAL_KEYS = new Set([
   "name", "kind", "eps_r", "mu_r", "tan_d", "tan_d_freq", "dispersion", "conductivity", "thickness", "color", "opacity", "library",
 ]);
-const PART_KEYS = new Set(["name", "label", "component", "material", "color", "opacity", "primitives", "transforms", "cuts", "booleanHistory"]);
+const PART_KEYS = new Set(["name", "label", "component", "material", "color", "opacity", "simulation_enabled", "primitives", "transforms", "cuts", "booleanHistory"]);
 const AXES = new Set<Axis>(["x", "y", "z"]);
 const BOOLEAN_OPS = new Set<BooleanOperation>(["add", "subtract", "intersect", "insert"]);
 const PRIMITIVE_KINDS = new Set(["box", "cylinder", "sphere", "polygon", "linpoly", "cone", "torus", "wire", "polyhedron"]);
@@ -542,6 +542,9 @@ function validatePartShape(pt: unknown, path: string, depth = 0): { code: Transf
   }
   if (pt.label !== undefined && typeof pt.label !== "string") {
     return { code: "solid-invalid", message: `${path}.label: label must be a string` };
+  }
+  if (pt.simulation_enabled !== undefined && typeof pt.simulation_enabled !== "boolean") {
+    return { code: "solid-invalid", message: `${path}.simulation_enabled: expected true or false` };
   }
   if (pt.component !== undefined) {
     if (typeof pt.component !== "string") return { code: "solid-invalid", message: `${path}.component: component must be a folder string` };

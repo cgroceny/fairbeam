@@ -38,7 +38,7 @@ interface Ctx {
   host: HTMLElement;
   canvas: HTMLCanvasElement;
   scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  camera: () => THREE.Camera;
   requestRender: () => void;
   bundle: () => Bundle | null;
 }
@@ -515,7 +515,7 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
   /** The point on the work plane under the pointer while drawing, snapped (planeSnap). */
   function hit(e: PointerEvent | MouseEvent): Cursor | null {
     return planeSnap(e, {
-      canvas, camera, axis: n(), value: drawingPlaneWorldValue(), origin: [0, 0], geo: snapGeo,
+      canvas, camera: camera(), axis: n(), value: drawingPlaneWorldValue(), origin: [0, 0], geo: snapGeo,
       points: points().map(([u, v]) => ({ u, v })),
       toWorld: (u, v) => drawPointToWorld(u, v),
       fromWorld: localUvFromWorld,
@@ -526,7 +526,7 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
   function partHit(e: PointerEvent | MouseEvent, only?: string, except?: string) {
     const r = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera());
     const meshes: THREE.Object3D[] = [];
     scene.traverseVisible((o) => {
       const part = o.userData.part as string | undefined;
@@ -555,7 +555,7 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
     const u = (axis + 1) % 3, v = (axis + 2) % 3;
     const wcs = axis === n();
     const c = planeSnap(e, {
-      canvas, camera, axis, value, origin: wcs ? origin() ?? [0, 0] : [0, 0], geo,
+      canvas, camera: camera(), axis, value, origin: wcs ? origin() ?? [0, 0] : [0, 0], geo,
       points: pickedPoints().filter(({ point }) => Math.abs(point[axis] - value) < 1e-6).map(({ point }) => ({ u: point[u], v: point[v] })),
       free: e.altKey,
     });
@@ -572,7 +572,7 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
     const r = canvas.getBoundingClientRect();
     const corner = e.altKey ? null : resolvePointCandidate(under.hit, "vertex", "anchor");
     if (corner) {
-      const s = new THREE.Vector3(...corner.point).project(camera);
+      const s = new THREE.Vector3(...corner.point).project(camera());
       if (Math.hypot((s.x + 1) / 2 * r.width - (e.clientX - r.left), (1 - s.y) / 2 * r.height - (e.clientY - r.top)) < SNAP_PX) return { point: corner.point, snap: "corner" };
     }
     return { point: under.hit.point.toArray() as [number, number, number], snap: null };
@@ -608,7 +608,7 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
     const pts = points(); if (!pts.length) return;
     const anchor = toWorld(...pts[pts.length - 1]);
     const axis = n(), unit = anchor.clone().setComponent(axis, anchor.getComponent(axis)+1);
-    anchor.project(camera); unit.project(camera);
+    anchor.project(camera()); unit.project(camera());
     const r = canvas.getBoundingClientRect();
     const sx = (unit.x-anchor.x)*r.width/2, sy = -(unit.y-anchor.y)*r.height/2;
     const den = sx*sx+sy*sy;
@@ -756,10 +756,10 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
 
   /** The part face under the pointer, including unsupported curved and slanted faces. */
   function faceAt(e: PointerEvent): Face | "curved" | "slanted" | null {
-    camera.updateMatrixWorld();
+    camera().updateMatrixWorld();
     const r = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera());
     const meshes: THREE.Object3D[] = [];
     scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && o.userData.part) meshes.push(o); });
     const h = ray.intersectObjects(meshes, false)[0];
@@ -768,10 +768,10 @@ export function attachDrawOverlay(ctx: Ctx): () => void {
     return candidate;
   }
   function extrudeAt(e: PointerEvent) {
-    camera.updateMatrixWorld();
+    camera().updateMatrixWorld();
     const r = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1), camera);
+    ray.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1), camera());
     const meshes: THREE.Object3D[] = [];
     scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && o.userData.part) meshes.push(o); });
     const h = ray.intersectObjects(meshes, false)[0];

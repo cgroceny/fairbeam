@@ -402,6 +402,17 @@ class DocumentWorkspaceTests(unittest.TestCase):
             self.bridge.save(self.path, edited["id"], edited["hash"])
         self.assertEqual(self.path.read_bytes(), original)
 
+    def test_open_project_saves_with_old_timestamp_and_preserves_identity(self):
+        self.write_document()
+        opened = self.bridge.open(self.path)
+        os.utime(self.path, (946684800, 946684800))
+        edited = self.saved_edit(opened["file"])
+        result = self.save_opened(opened, edited)
+        document, revision = doc.read(self.path)
+        self.assertEqual(document["id"], opened["document"]["id"])
+        self.assertEqual(document["design"], edited["design"])
+        self.assertEqual(result["document"]["revision"], revision)
+
     def test_external_document_change_is_not_overwritten(self):
         revision = self.write_document()
         opened = self.bridge.open(self.path)

@@ -214,11 +214,14 @@ fn selected_path(path: &Path, allow_missing: bool) -> Result<PathBuf, Value> {
     Ok(selected)
 }
 
-/// Save As creates an independent project. The OS Replace prompt does not grant permission
-/// to overwrite another project's identity or result folder.
-fn require_new_save_target(path: &Path) -> Result<(), Value> {
+/// Picking the currently open file uses its normal revision-checked Save.
+/// Any other target must be new so it can own its project identity and result folder.
+fn save_target_is_copy(path: &Path, open_path: Option<&Path>) -> Result<bool, Value> {
+    if open_path == Some(path) {
+        return Ok(false);
+    }
     match fs::symlink_metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
         Ok(_) => Err(error("document_target_exists", "Replacing an existing project is not supported; choose a new filename", 409)),
         Err(_) => Err(error("document_folder_unavailable", "The selected document folder is unavailable", 400)),
     }
@@ -657,8 +660,7 @@ pub async fn native_document_save(app: AppHandle, request: SaveRequest) -> Resul
         app: app.clone(),
         model_id: request.model_id.clone(),
     };
-    let save_as = request.save_as || grant.is_none();
-    let path = if save_as {
+    let (path, save_as) = if request.save_as || grant.is_none() {
         let name = request
             .suggested_name
             .as_deref()
@@ -692,10 +694,10 @@ pub async fn native_document_save(app: AppHandle, request: SaveRequest) -> Resul
             path.set_extension("fb");
         }
         let path = selected_path(&path, true)?;
-        require_new_save_target(&path)?;
-        path
+        let copy = save_target_is_copy(&path, grant.as_ref().map(|g| g.path.as_path()))?;
+        (path, copy)
     } else {
-        selected_path(&grant.as_ref().unwrap().path, true)?
+        (selected_path(&grant.as_ref().unwrap().path, true)?, false)
     };
     let mut body = json!({"path": path, "model_id": request.model_id,
         "workspace_hash": request.workspace_hash, "save_as": save_as});
@@ -743,12 +745,16 @@ mod tests {
         let results = root.join("Existing.results");
         fs::create_dir(&results).unwrap();
         fs::write(results.join("run.json"),b"original result bytes").unwrap();
-        let error = require_new_save_target(&selected_path(&path,true).unwrap()).unwrap_err();
+        let selected = selected_path(&path, true).unwrap();
+        assert!(!save_target_is_copy(&selected, Some(&selected)).unwrap());
+        let other = root.join("Other.fb");
+        let error = save_target_is_copy(&selected, Some(&other)).unwrap_err();
         assert_eq!(error["code"],"document_target_exists");
         assert_eq!(error["status"],409);
+        assert_eq!(save_target_is_copy(&selected, None).unwrap_err()["code"], "document_target_exists");
         assert_eq!(fs::read(&path).unwrap(),b"original document bytes");
         assert_eq!(fs::read(results.join("run.json")).unwrap(),b"original result bytes");
-        assert!(require_new_save_target(&root.join("New.fb")).is_ok());
+        assert!(save_target_is_copy(&root.join("New.fb"), Some(&selected)).unwrap());
         assert!(!root.join("New.fb").exists());
         fs::remove_dir_all(root).unwrap();
     }

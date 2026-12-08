@@ -90,7 +90,7 @@ def probe(path=None):
 
 
 def _design_boxes(design, values):
-    from .design import check_design, evaluate, resolve_names, resolve_parts
+    from .design import check_design, evaluate, resolve_names, resolve_parts, simulation_parts
     check_design(design)
     for key in ("ports", "resistors", "lumped_elements", "excitations"):
         if design.get(key):
@@ -98,9 +98,10 @@ def _design_boxes(design, values):
     names = resolve_names(design, values)
     for name, value in names.items():
         _number(value, f"parameter {name}")
-    if len(design.get("parts", [])) > 64:
+    parts = [part for _, part in simulation_parts(design)]
+    if len(parts) > 64:
         raise ValueError("At most 64 box parts are supported")
-    for part in design.get("parts", []):
+    for part in parts:
         if any(part.get(k) for k in ("transforms", "cuts", "booleanHistory")):
             raise ValueError("Periodic design reuse rejects transforms, cuts and Boolean history")
         for primitive in part["primitives"]:
@@ -109,7 +110,11 @@ def _design_boxes(design, values):
             if set(primitive) - {"kind", "start", "stop", "priority", "void"}:
                 raise ValueError("Unsupported box primitive attributes")
     material_values = {}
+    inactive_materials = {p["material"] for p in design.get("parts", []) if p.get("simulation_enabled") is False}
+    inactive_materials.difference_update(p["material"] for p in parts)
     for material in design.get("materials", []):
+        if material["name"] in inactive_materials:
+            continue
         allowed = {"name", "kind", "color", "opacity", "library", "eps_r", "tan_d", "tan_d_freq", "conductivity", "thickness"}
         if set(material) - allowed:
             raise ValueError(f"Unsupported material properties on {material['name']}; dispersion is not supported")

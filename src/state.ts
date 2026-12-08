@@ -96,7 +96,7 @@ export const [exportOpen, setExportOpen] = createSignal(false);
 export const [keepCamera, setKeepCamera] = createSignal(false);
 /** The opening view of a design that was just opened (its saved `view`): the 3D view takes it, instead of the
  * fitted isometric view, for the first picture of that model, and clears it. */
-export const [openingView, setOpeningView] = createSignal<{ modelId: string; camera: [number, number, number]; target: [number, number, number] } | null>(null);
+export const [openingView, setOpeningView] = createSignal<({ modelId: string } & import("./scene/cameraViews").CameraPose) | null>(null);
 export type CenterView = "3d" | "drawing";
 export const [centerView, setCenterView] = createSignal<CenterView>("3d");
 export const [packageOpen, setPackageOpen] = createSignal(false);

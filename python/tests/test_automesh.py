@@ -170,6 +170,30 @@ class OtherRulesTest(unittest.TestCase):
         self.assertFalse(near(x, 10 - d / 3, 1e-6) or near(x, 10 + 2 * d / 3, 1e-6))
         self.assertTrue(near(x, 20 + 2 * d / 3))                    # the real outer edge
 
+    def test_refine_narrow_polygon_unless_welded_into_a_broad_sheet(self):
+        strip = [(0, 0), (0.06, 0), (0.06, 4), (0, 4)]
+        for case in ("welded", "reversed", "partial", "gap", "other plane", "other metal", "other priority", "thin"):
+            with self.subTest(case=case):
+                sim = Simulation(1e9, 3e9)
+                copper = sim.metal("sheet")
+                copper.AddPolygon(np.array(strip[::-1] if case == "reversed" else strip).T, "z", 0, priority=10)
+                width = 0.1 if case == "thin" else 30
+                host = [(0, 0), (0, 4), (-width, 4), (-width, -4), (width, -4), (width, 4), (0.06, 4), (0.06, 0)]
+                if case == "partial":
+                    host[1] = (0, 3.8)
+                if case == "gap":
+                    host[-2:] = [(0.061, 4), (0.061, 0)]
+                metal = sim.metal("other") if case == "other metal" else copper
+                metal.AddPolygon(np.array(host).T, "z", 0.1 if case == "other plane" else 0,
+                                 priority=11 if case == "other priority" else 10)
+                report = sim.auto_mesh()
+                if case in ("welded", "reversed"):
+                    self.assertEqual(report["internal_polygon_seams"], {"x": 1, "y": 0, "z": 0})
+                else:
+                    self.assertNotIn("internal_polygon_seams", report)
+                    x = lines(sim, "x")
+                    self.assertTrue(np.any((x > 0) & (x < 0.06)), "the physical strip keeps its subdivisions")
+
     def test_collinear_edges_of_an_array_keep_the_thirds_rule(self):
         sim = Simulation(1e9, 3e9)
         m = sim.metal("patches")

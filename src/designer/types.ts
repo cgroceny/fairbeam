@@ -87,6 +87,8 @@ export interface DesignPart {
   label?: string;
   /** Component folder path, e.g. "antenna/feed" (the tree groups by it; build and export ignore it) */
   component?: string;
+  /** False keeps the editable solid in the design but omits it from simulation and its mesh. */
+  simulation_enabled?: boolean;
   material: string;
   color?: string;
   /** see-through display opacity (wins over the material's); absent: the material's, else the default look */
@@ -238,7 +240,7 @@ export interface Design {
 export interface DesignConversion { source?: string; notes: { code: string; text: string; values?: Record<string, string | number> }[] }
 
 /** A camera pose in design coordinates (mm): the camera's position and the orbit target it looks at. */
-export interface DesignView { camera: [number, number, number]; target: [number, number, number] }
+export type DesignView = import("../scene/cameraViews").CameraPose;
 
 export interface DesignWcs { normal: Axis; origin: [Expr, Expr, Expr]; angle: 0 | 90 | 180 | 270; flip?: boolean }
 

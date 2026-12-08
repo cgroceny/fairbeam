@@ -194,6 +194,14 @@ const emptyDest = {
 }
 
 // ---- 3. UTF-8 BOM handling & malformed JSON / unknown schema / invalid expression / missing material rejection
+{
+  const optional = structuredClone(sourceDesign);
+  optional.parts[0].simulation_enabled = false;
+  const payload = parseSolidTransfer(exportSolidsJson(optional));
+  const dest = structuredClone(emptyDest);
+  assert.equal(applySolidTransfer(dest, payload).ok, true);
+  assert.deepEqual(dest.parts, optional.parts, "solid transfer preserves excluded geometry and its switch");
+}
 assert.deepEqual(parseSolidTransfer("\uFEFF" + targetedJson), targeted, "UTF-8 BOM is stripped cleanly");
 
 for (const badText of [
@@ -247,6 +255,7 @@ assertRejected((x) => { x.parts[0].primitives[0] = { kind: "pyramid", start: [0,
 assertRejected((x) => { x.parts[0].name = "fairbeam_helper"; }, "reserved solid name prefix");
 assertRejected((x) => { x.parts.push(structuredClone(x.parts[0])); }, "duplicate solid name in import");
 assertRejected((x) => { x.parts[0].component = "board//core"; }, "empty segment in component path");
+assertRejected((x) => { x.parts[0].simulation_enabled = "false"; }, "malformed simulation switch");
 assertRejected((x) => { x.materials[0].eps_r = 0.5; }, "dielectric eps_r < 1");
 
 // ---- 4. Conflict handling: solid rename vs replace, parameter preservation vs update, and clean lint
