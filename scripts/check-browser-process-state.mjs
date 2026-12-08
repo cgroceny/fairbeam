@@ -61,6 +61,12 @@ if (process.argv[2] === 'leaf') {
     assert.equal(snapshot.root.depth, 0);
     assert.equal(snapshot.root.name, sanitizeProcessName(process.execPath));
     assert(snapshot.root.workingSetBytes > 0);
+    if (process.platform === 'win32' && process.env.FAIRBEAM_PYTHON) {
+      assert(snapshot.root.threadCount > 0);
+      assert(snapshot.root.handleCount > 0);
+      assert(Number.isSafeInteger(snapshot.root.totalCpuMs));
+      assert(Number.isSafeInteger(snapshot.root.ageMs));
+    }
     assert(snapshot.children.some(entry => entry.pid === leafPid && entry.ppid === child.pid && entry.depth === 1));
     assert.doesNotMatch(JSON.stringify(snapshot), /owned-tree-fixture|fairbeam-process-state-test/);
 
@@ -202,6 +208,25 @@ export async function browserProcessStateSelfTest() {
   assert.equal(winResult.omittedChildren, 2);
   assert(winResult.children.every(child => child.pid !== 7777));
   assert.doesNotMatch(JSON.stringify(winResult), /unrelated-secret-host|never-serialize/);
+
+  const configuredPython = 'C:\\Fairbeam Test\\python.exe';
+  for (const expectedParentPid of [900, null]) {
+    const nativeSnapshot = inspectOwnedBrowserState(1500, {
+      platform: 'win32', expectedParentPid, killImpl: () => true,
+      env: { FAIRBEAM_PYTHON: configuredPython },
+      spawnSyncImpl: (exe, args, options) => {
+        assert.equal(exe, configuredPython);
+        assert.deepEqual(args.slice(0, -1), ['-I', '-S', '-B']);
+        assert.equal(basename(args.at(-1)), 'windows-process-tree.py');
+        assert.equal(options.timeout, 1500);
+        assert.equal(options.windowsHide, true);
+        assert.equal(options.env.FAIRBEAM_OWNED_BROWSER_PID, '1500');
+        assert.equal(options.env.FAIRBEAM_EXPECTED_PARENT_PID, expectedParentPid === null ? '' : '900');
+        return { status: 0, stdout: JSON.stringify({ found: true, processes: [{ pid: 1500, ppid: 900, name: 'node.exe' }] }) };
+      },
+    });
+    assert.equal(nativeSnapshot.status, 'inspected');
+  }
 
   // PowerShell 5.1 single-object unwrap quirk + parent-mismatch fail-closed behavior.
   const unwrapped = inspectOwnedBrowserState(1500, {

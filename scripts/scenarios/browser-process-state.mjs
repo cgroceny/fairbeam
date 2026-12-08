@@ -1,6 +1,7 @@
 // Bounded, read-only OS metadata for an owned browser PID. Never retain command lines, paths, URLs or env vars.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const MAX_TIMEOUT_MS = 2000;
 const DEFAULT_TIMEOUT_MS = 1500;
@@ -258,14 +259,18 @@ export function inspectOwnedBrowserState(ownedPid, {
     } else if (signalZero === 'esrch') {
       snapshot.status = 'not-running';
     } else if (platform === 'win32') {
-      const executable = join(env?.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const response = spawnSyncImpl(executable, ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESS_TREE_SCRIPT], {
+      const python = env?.FAIRBEAM_PYTHON;
+      const executable = python || join(env?.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const args = python
+        ? ['-I', '-S', '-B', fileURLToPath(new URL('./windows-process-tree.py', import.meta.url))]
+        : ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESS_TREE_SCRIPT];
+      const response = spawnSyncImpl(executable, args, {
         windowsHide: true,
         timeout: boundedTimeout,
         maxBuffer: 32768,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
-        env: { ...env, FAIRBEAM_OWNED_BROWSER_PID: String(validOwnedPid) },
+        env: { ...env, FAIRBEAM_OWNED_BROWSER_PID: String(validOwnedPid), FAIRBEAM_EXPECTED_PARENT_PID: String(validParentPid ?? '') },
       });
       if (response?.error) {
         snapshot.status = response.error.code === 'ETIMEDOUT' ? 'timeout' : 'command-failed';
