@@ -33,6 +33,10 @@ three commands accept a Python model (`.py`) or a designer file (`.design.json`)
 `--set key=value` with `run` or `geometry` to override a parameter; the CLI checks its name and
 declared bounds.
 
+To run a design saved in a desktop `.fb` project, open the project in Fairbeam. In the design
+view, choose **Export… > Current design JSON** and pass the downloaded `.design.json` file to
+`fairbeam run`, for example `fairbeam run "My antenna.design.json" --threads 2 --engine cpu`.
+
 ## Runs the app shows (`--server`)
 
 `fairbeam run` solves in its own process: the open app does not list it, the app's queue does not wait
