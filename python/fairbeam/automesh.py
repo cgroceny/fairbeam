@@ -288,7 +288,7 @@ def extract(csx, band=None):
         elif kind in ("Polygon", "LinPoly"):
             k = kind.lower()
             c0, c1 = prim.GetCoords()
-            kw = {"normal": int(prim.GetNormDir()), "elevation": float(prim.GetElevation()),
+            kw = {"normal": int(prim.GetNormDir()), "elevation": float(prim.GetElevation()), "priority": prim.GetPriority(),
                   "pts": np.c_[np.asarray(c0, float), np.asarray(c1, float)]}
             if k == "linpoly":
                 kw["length"] = float(prim.GetLength())
@@ -438,6 +438,70 @@ def _thin(lines, tol):
 
 
 # ---------------------------------------------------------------------------- main entry
+
+def _joined_polygon_sides(metals):
+    """Find four-sided pieces with both opposing edges inside the same sheet.
+
+    A Boolean cut can join the sides of a hole to the sheet boundary. The narrow piece
+    between the cuts is copper continuous on both sides, not a trace of that width.
+    Require both entire opposing edges to match the same neighbour in opposite winding.
+    Partial joins, exposed edges and strips across different planes retain their refinement.
+    """
+    from .polyclip import ring_area
+
+    polygons = [m for m in metals if m.kind == "polygon"]
+    if len(polygons) < 2 or not any(len(m.pts) == 4 for m in polygons):
+        return {}
+    owners = {}
+    candidates = []
+    for m in polygons:
+        points = [tuple(p) for p in m.pts.tolist()]
+        if ring_area(points) < 0:
+            points.reverse()
+        plane = (m.prop.GetID(), m.priority, m.normal, m.elevation)
+        edges = list(zip(points, points[1:] + points[:1]))
+        for p, q in edges:
+            if p[0] == q[0] or p[1] == q[1]:
+                owners.setdefault((plane, p, q), set()).add(m)
+        if len(edges) == 4:
+            for i in (0, 1):
+                (p, q), (r, s) = edges[i], edges[i + 2]
+                for k in (0, 1):
+                    if p[k] == q[k] and r[k] == s[k] and p[k] != r[k]:
+                        candidates.append((m, k, (plane, q, p), (plane, s, r)))
+    joined = {}
+    for m, k, side1, side2 in candidates:
+        neighbours = owners.get(side1, set()) & owners.get(side2, set())
+        if neighbours:
+            joined[m, (m.normal + 1 + k) % 3] = (k, neighbours)
+    return joined
+
+
+def _broad_sheet_beside(piece, sides, width):
+    """One neighbour must continue for the whole piece's length and the full narrow-feature threshold.
+
+    With both seams matched, the neighbour starts immediately outside each side. Reject a
+    candidate if any of its neighbour's boundary edges could enter the open rectangle beside
+    it. Even a long slender trace split into pieces still gets its narrow-feature refinement.
+    """
+    k, neighbours = sides
+    for sign in (-1, 1):
+        lower, upper = piece.pts.min(axis=0), piece.pts.max(axis=0)
+        if sign < 0:
+            upper[k] = lower[k]
+            lower[k] -= width
+        else:
+            lower[k] = upper[k]
+            upper[k] += width
+        for neighbour in neighbours:
+            # A bounding-box overlap is enough to retain refinement (including on diagonal edges).
+            points = neighbour.pts
+            ends = np.roll(points, -1, axis=0)
+            if not np.any(np.all(np.maximum(points, ends) > lower, axis=1)
+                          & np.all(np.minimum(points, ends) < upper, axis=1)):
+                return True
+    return False
+
 
 def _tip_width(m, a, local_res):
     """The larger transverse dimension of ``m`` when it is a thin arm along axis ``a`` (a wire-like cylinder or
@@ -601,6 +665,8 @@ def _generate(sim, f_max: float | None = None, cells_per_wavelength: float = 20,
 
     # ---- 2. metal: sheet planes, edges, narrow features ----------------------------------------
     edge_list = []   # (axis, coord, inside_sign, d, tag) candidates for the thirds rule
+    joined_sides = _joined_polygon_sides(metals)
+    skipped_seams = [0, 0, 0]
     for m in metals:
         f = m.flat
         if m.kind == "polyhedron":
@@ -706,6 +772,10 @@ def _generate(sim, f_max: float | None = None, cells_per_wavelength: float = 20,
                 continue
             r = local_res(a, m.lo[a], m.hi[a])
             if w <= 2 * r:
+                sides = joined_sides.get((m, a))
+                if sides and _broad_sheet_beside(m, sides, 2 * r):
+                    skipped_seams[a] += 1
+                    continue
                 n_c = max(metal_cells, int(np.ceil(w / (edge_res or r / 2))))
                 L.opt(a, np.linspace(m.lo[a], m.hi[a], n_c + 1))
                 h = w / n_c
@@ -940,6 +1010,8 @@ def _generate(sim, f_max: float | None = None, cells_per_wavelength: float = 20,
     from .planar import align_automatic_probes
     align_automatic_probes(sim, protected=required)
     report = mesh_report(sim, res_air, res_min, min_cell, warnings, settings)
+    if any(skipped_seams):
+        report["internal_polygon_seams"] = dict(zip("xyz", skipped_seams))
     report["fine_features"] = measure_features(features, [grid.GetLines(a) for a in range(3)])
     report["fine_feature_refinement"] = {
         "baseline_cells": baseline_cells, "total_cells": report["total_cells"],
