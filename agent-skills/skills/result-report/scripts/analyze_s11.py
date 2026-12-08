@@ -4,13 +4,12 @@
 Adapted from cst-paper-sim-skills by Neil2DP (MIT); see agent-skills/NOTICE.md.
 
 Input: one or more Fairbeam result bundles (``*.json``, ``fairbeam.project/1``), Touchstone files
-(``.s1p`` ... ``.sNp`` as written by ``export_touchstone`` or any v1/v2 file with S data), or a
+(``.sNp`` and ``.ts``; v2 and Y/Z data use the Fairbeam Python runtime), or a
 Fairbeam study file (``fairbeam.study/1``: its member bundles are analyzed).
 
 Output (JSON, stdout or --json-out): per file and per reflection port: minimum |S11|, resonances
 (prominent |S11| minima) with Zin and VSWR, the matched bands below the threshold (default -10 dB)
-with interpolated edges, plus run, mesh, solver and far-field facts from a bundle. The numbers are
-openEMS (FDTD) simulations, not measurements.
+with interpolated edges, plus run, mesh, solver and far-field facts from a bundle. The source file determines whether the data are simulated, measured or synthetic.
 
     python3 analyze_s11.py result.json [more.json | file.s1p ...] [--json-out m.json]
             [--threshold-db -10] [--min-depth-db -6] [--min-prominence-db 3] [--port 1] [--text]
@@ -28,7 +27,7 @@ import sys
 
 import numpy as np
 
-NOTE = "Simulated with openEMS (FDTD) in Fairbeam; not a measurement."
+NOTE = "Source files determine whether curves are simulated, measured or synthetic."
 C0 = 299792458.0
 
 
@@ -65,7 +64,9 @@ def _bundle_meta(b):
     solver = b.get("solver") or {}
     mesh = b.get("mesh") or {}
     model = b.get("model") if isinstance(b.get("model"), dict) else {"id": b.get("model")}
+    reference = b.get("reference") if isinstance(b.get("reference"), dict) else {}
     meta = {
+        "source_kind": f"Imported {reference.get('source', 'reference')} data" if reference else "Fairbeam result bundle",
         "name": b.get("name"),
         "model_id": model.get("id"),
         "created": b.get("created"),
@@ -101,6 +102,8 @@ def load_bundle(path, data=None):
         raise ValueError(f"{path}: no results (was the model simulated?)")
     f = np.asarray(r["frequency"], dtype=float)
     meta = _bundle_meta(b)
+    reference = b.get("reference")
+    phase_known = not isinstance(reference, dict) or reference.get("phaseKnown") is not False
     ports = r.get("ports") or {}
     if isinstance(ports, list):
         ports = {str(i + 1): p for i, p in enumerate(ports)}
@@ -116,10 +119,10 @@ def load_bundle(path, data=None):
                 continue
             phys = str(numbers[k - 1])
             p = ports.get(phys) or {}
-            zin = (np.asarray(p["zin_re"]) + 1j * np.asarray(p["zin_im"])) if "zin_re" in p else None
+            zin = (np.asarray(p["zin_re"]) + 1j * np.asarray(p["zin_im"])) if phase_known and "zin_re" in p else None
             z_ref = (sp.get("z_ref") or [None] * n)[k - 1]
             s = np.asarray(e["re"]) + 1j * np.asarray(e["im"])
-            if zin is None and isinstance(z_ref, (int, float)):
+            if phase_known and zin is None and isinstance(z_ref, (int, float)):
                 zin = z_ref * (1 + s) / (1 - s)
             coupling = []
             for i in range(1, n + 1):
@@ -142,7 +145,7 @@ def load_bundle(path, data=None):
         if not isinstance(p, dict) or "s11_re" not in p:
             continue
         s = np.asarray(p["s11_re"]) + 1j * np.asarray(p["s11_im"])
-        zin = (np.asarray(p["zin_re"]) + 1j * np.asarray(p["zin_im"])) if "zin_re" in p else None
+        zin = (np.asarray(p["zin_re"]) + 1j * np.asarray(p["zin_im"])) if phase_known and "zin_re" in p else None
         curves.append(Curve(path, meta.get("name") or os.path.basename(path), str(key), f, s, zin, p.get("z_ref"), meta))
     if not curves:
         raise ValueError(f"{path}: the bundle has no port reflection data")
@@ -152,90 +155,118 @@ def load_bundle(path, data=None):
 _UNITS = {"HZ": 1.0, "KHZ": 1e3, "MHZ": 1e6, "GHZ": 1e9, "THZ": 1e12}
 
 
-def load_touchstone(path):
-    """Touchstone v1/v2 S data (RI, MA or DB; any unit). Returns one Curve per port (S_kk)."""
-    with open(path, "r", encoding="utf-8", errors="replace") as fh:
-        text = fh.read()
-    unit, fmt, z0, param = "GHZ", "MA", 50.0, "S"
-    n = None
-    m = re.search(r"\.s(\d+)p$", path, re.IGNORECASE)
-    if m:
-        n = int(m.group(1))
-    order_12_21 = False
+def _touchstone_reader():
+    """Use Fairbeam's parser from the current checkout or the installed runtime."""
+    from pathlib import Path
+
+    script = Path(__file__).resolve()
+    checkout = None
+    if script.parts[-5:-1] == ("agent-skills", "skills", "result-report", "scripts"):
+        source = script.parents[4] / "python"
+        if (source / "fairbeam" / "touchstone.py").is_file():
+            checkout = str(source)
+            sys.path.insert(0, checkout)
+    try:
+        from fairbeam.touchstone import parse_touchstone
+    except ImportError as exc:
+        # Fairbeam's package initializer also imports its optional native solver.
+        # The standalone v1 report only needs NumPy.
+        if (exc.name in {"fairbeam", "fairbeam.touchstone"}
+                or (exc.name or "").partition(".")[0] in {"CSXCAD", "openEMS"}):
+            return None
+        raise
+    finally:
+        if checkout is not None:
+            sys.path.remove(checkout)
+    return parse_touchstone
+
+
+def _standalone_snp(text, path):
+    """Read full v1 S matrices when the standalone skill has only NumPy."""
+    suffix = re.search(r"\.s([1-9]\d*)p$", str(path), re.I)
+    if not suffix:
+        raise ValueError(f"{path}: Touchstone .ts files require the Fairbeam Python runtime")
+    n = int(suffix.group(1))
+    width = 1 + 2 * n * n
+    unit, fmt, z0 = "GHZ", "MA", 50.0
     option_seen = False
-    tokens = []
-    header = []
+    rows, values, noise = [], [], []
     for raw in text.splitlines():
-        line = raw.split("!", 1)[0].strip()
-        if raw.strip().startswith("!"):
-            header.append(raw.strip()[1:].strip())
+        line = raw.partition("!")[0].strip()
         if not line:
             continue
+        if line.startswith("["):
+            raise ValueError(f"{path}: Touchstone v2 keywords require the Fairbeam Python runtime")
         if line.startswith("#"):
             if option_seen:
                 continue
             option_seen = True
-            parts = line[1:].split()
-            i = 0
-            while i < len(parts):
-                u = parts[i].upper()
-                if u in _UNITS:
-                    unit = u
-                elif u in ("RI", "MA", "DB"):
-                    fmt = u
-                elif u in ("S", "Y", "Z", "H", "G"):
-                    param = u
-                elif u == "R" and i + 1 < len(parts):
-                    z0 = float(parts[i + 1])
-                    i += 1
-                i += 1
+            fields = iter(line[1:].upper().split())
+            for key in fields:
+                if key in _UNITS:
+                    unit = key
+                elif key in {"RI", "MA", "DB"}:
+                    fmt = key
+                elif key == "R":
+                    z0 = float(next(fields, "nan"))
+                elif key != "S":
+                    raise ValueError(f"{path}: unsupported standalone Touchstone option {key}; "
+                                     "use the Fairbeam Python runtime for other network parameters")
+            if not math.isfinite(z0) or z0 <= 0:
+                raise ValueError(f"{path}: invalid Touchstone reference impedance")
             continue
-        if line.startswith("["):
-            kw = line.lower()
-            if kw.startswith("[number of ports]"):
-                n = int(line.split("]", 1)[1])
-            elif kw.startswith("[two-port data order]"):
-                order_12_21 = "12_21" in line
-            elif kw.startswith("[noise data]") or kw.startswith("[end]"):
-                break
+        samples = [float(t.replace("D", "E").replace("d", "e")) for t in line.split()]
+        if noise or (n == 2 and not values and rows and samples[0] <= rows[-1][0]):
+            if len(samples) != 5 or not np.isfinite(samples).all():
+                raise ValueError(f"{path}: invalid v1 noise record or non-increasing frequency")
+            noise.append(samples)
             continue
-        tokens.extend(float(t.replace("d", "e").replace("D", "e")) for t in line.split())
-    if param != "S":
-        raise ValueError(f"{path}: only S-parameter Touchstone files are supported (found {param})")
-    if not n:
-        raise ValueError(f"{path}: cannot tell the number of ports (use a .sNp name)")
-    per = 1 + 2 * n * n
-    f, mats = [], []
-    k = 0
-    while k + per <= len(tokens):
-        fk = tokens[k] * _UNITS[unit]
-        if f and fk <= f[-1] and n == 2:
-            break  # v1 noise block
-        vals = tokens[k + 1:k + per]
-        pairs = [(vals[2 * i], vals[2 * i + 1]) for i in range(n * n)]
-        if fmt == "RI":
-            c = [a + 1j * b for a, b in pairs]
-        elif fmt == "MA":
-            c = [a * np.exp(1j * math.radians(b)) for a, b in pairs]
-        else:
-            c = [10 ** (a / 20) * np.exp(1j * math.radians(b)) for a, b in pairs]
-        mat = np.zeros((n, n), dtype=complex)
-        if n == 2 and not order_12_21:
-            mat[0, 0], mat[1, 0], mat[0, 1], mat[1, 1] = c
-        else:
-            mat[:, :] = np.asarray(c).reshape(n, n)
-        f.append(fk)
-        mats.append(mat)
-        k += per
-    if not f:
-        raise ValueError(f"{path}: no network data")
-    f = np.asarray(f)
-    S = np.asarray(mats)
-    meta = {"name": os.path.basename(path), "touchstone_header": header[:6], "z0_ohm": z0}
+        values.extend(samples)
+        while len(values) >= width:
+            rows.append(values[:width])
+            del values[:width]
+    if not rows or values:
+        raise ValueError(f"{path}: incomplete Touchstone network data for {n} port(s)")
+    table = np.asarray(rows)
+    f = table[:, 0] * _UNITS[unit]
+    a, b = table[:, 1::2], table[:, 2::2]
+    if fmt == "RI":
+        pairs = a + 1j * b
+    else:
+        magnitude = a if fmt == "MA" else 10.0 ** (a / 20.0)
+        pairs = magnitude * np.exp(1j * np.deg2rad(b))
+    matrix = pairs.reshape(-1, n, n)
+    if n == 2:
+        matrix = matrix.transpose(0, 2, 1)
+    warnings = [] if option_seen else ["No option line: assumed # GHz S MA R 50"]
+    if noise:
+        warnings.append(f"Noise parameters ignored ({len(noise)} frequencies)")
+    return f, matrix, z0, warnings
+
+
+def load_touchstone(path):
+    """Load reflection and coupling curves using the parsed S-matrix reference."""
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        text = fh.read()
+    reader = _touchstone_reader()
+    if reader is None:
+        f, S, z0, warnings = _standalone_snp(text, path)
+    else:
+        parsed = reader(text, str(path))
+        f, S, z0, warnings = parsed.f, parsed.s, parsed.z0, parsed.warnings
+    if not np.isfinite(f).all() or np.any(f < 0) or np.any(np.diff(f) <= 0):
+        raise ValueError(f"{path}: Touchstone frequencies must be finite, nonnegative and strictly increasing")
+    if not np.isfinite(S).all():
+        raise ValueError(f"{path}: nonfinite Touchstone network data")
+    n = S.shape[1]
+    header = [line.strip()[1:].strip() for line in text.splitlines() if line.strip().startswith("!")]
+    meta = {"name": os.path.basename(path), "source_kind": "Touchstone",
+            "touchstone_header": header[:6], "z0_ohm": z0, "touchstone_warnings": warnings}
     curves = []
     for p in range(n):
         s = S[:, p, p]
-        zin = z0 * (1 + s) / (1 - s)
+        zin = np.full_like(s, complex(np.nan, np.nan))
+        np.divide(z0 * (1 + s), 1 - s, out=zin, where=s != 1)
         extra = {}
         if n > 1:
             coupling = []
@@ -275,7 +306,7 @@ def study_members(path, data=None):
 
 def load_any(path):
     """Curves from a bundle, a Touchstone file or every member of a study file."""
-    if re.search(r"\.s\d+p$", path, re.IGNORECASE):
+    if re.search(r"\.(?:s\d+p|ts)$", os.fspath(path), re.IGNORECASE):
         return load_touchstone(path)
     d = _read_json(path)
     if isinstance(d, dict) and str(d.get("schema", "")).startswith("fairbeam.study"):
@@ -380,11 +411,11 @@ def analyze_curve(c, thr=-10.0, min_depth_db=-6.0, min_prominence_db=3.0):
         item = {"f_ghz": round(f[i] / 1e9, 9), "s11_db": round(float(db[i]), 2),
                 "prominence_db": round(prom, 2), "vswr": _vswr(abs(c.s[i])),
                 "at_band_edge": bool(i in (0, len(f) - 1))}
-        if c.zin is not None:
+        if c.zin is not None and np.isfinite(c.zin[i]):
             item["zin_ohm"] = [round(float(c.zin[i].real), 2), round(float(c.zin[i].imag), 2)]
         res.append(item)
     out = {
-        "source": c.source, "label": c.label, "port": c.port,
+        "source": c.source, "source_kind": c.meta.get("source_kind"), "label": c.label, "port": c.port,
         "z_ref_ohm": c.z_ref if not isinstance(c.z_ref, float) else round(c.z_ref, 4),
         "n_points": int(len(f)),
         "band_ghz": [round(f[0] / 1e9, 9), round(f[-1] / 1e9, 9)],
@@ -395,7 +426,7 @@ def analyze_curve(c, thr=-10.0, min_depth_db=-6.0, min_prominence_db=3.0):
         "matched_bands": matched_bands(f, db, thr),
         "fraction_below_threshold_pct": round(100.0 * float(np.mean(db < thr)), 1),
     }
-    if c.zin is not None:
+    if c.zin is not None and np.isfinite(c.zin[k]):
         out["min_s11"]["zin_ohm"] = [round(float(c.zin[k].real), 2), round(float(c.zin[k].imag), 2)]
     out.update(c.extra)
     return out
@@ -418,7 +449,8 @@ def analyze_paths(paths, thr=-10.0, min_depth_db=-6.0, min_prominence_db=3.0, po
 
 
 def text_table(report):
-    lines = [f"{'file':42s} {'port':>4s} {'min S11':>16s} {'-10 dB bands (GHz)':30s} resonances (GHz/dB)"]
+    band_label = f"{report['threshold_db']:g} dB bands (GHz)"
+    lines = [f"{'file':42s} {'port':>4s} {'min reflection':>16s} {band_label:30s} resonances (GHz/dB)"]
     for fe in report["files"]:
         for p in fe["ports"]:
             m = p["min_s11"]
@@ -427,7 +459,7 @@ def text_table(report):
             rs = "  ".join(f"{r['f_ghz']:.5g}/{r['s11_db']:.1f}" for r in p["resonances"]) or "none"
             lines.append(f"{os.path.basename(fe['file'])[:42]:42s} {p['port']:>4s} "
                          f"{m['s11_db']:7.2f} dB@{m['f_ghz']:<7.5g} {bands[:30]:30s} {rs}")
-    lines.append("* band touches the simulated range; its true edge lies outside. " + NOTE)
+    lines.append("* band touches the supplied frequency range; its true edge lies outside. " + NOTE)
     return "\n".join(lines)
 
 

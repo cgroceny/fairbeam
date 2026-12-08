@@ -5,8 +5,8 @@
 > **Data:** result bundles `<result names>` (from `get_results` / `list_results`); metrics extracted by
 > `scripts/analyze_s11.py`, figures by `scripts/plot_report.py` and `scripts/paper_compare.py`
 > (kept in `<figs folder>` so they can be regenerated).
-> **These are simulations, not measurements.** Paper values come from the paper's text and tables;
-> curves digitized from its figures are marked as such.
+> **Sources:** <identify solver results and imported curves, giving their origin when known>.
+> Cite the paper's text, table or figure for each reference and flag digitized curves.
 
 ---
 

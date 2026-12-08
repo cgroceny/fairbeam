@@ -18,7 +18,7 @@ Writes (all labels in English):
   zin.png            real and imaginary input impedance of the same curves (when available)
   trend.png          resonance frequency, min |S11| and Dmax against a parameter (--trend KEY)
   metrics.json/.csv  the analyze_s11 metrics of every curve, with the parameter values
-The curves are openEMS (FDTD) simulations in Fairbeam, not measurements. numpy + matplotlib only.
+Each curve retains its input source. Requires numpy and matplotlib.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ A = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(A)
 
 PALETTE = ["#1f4e9c", "#c0392b", "#2e8b57", "#d4880f", "#8e44ad", "#5d6d7e", "#16a085", "#b03a7a"]
-FOOT = "openEMS FDTD simulations in Fairbeam (not measurements)."
+FOOT = A.NOTE
 
 
 def _params(c):
@@ -50,13 +50,13 @@ def _params(c):
     return p
 
 
-def _label(c, keys, multi_port):
+def _label(c, keys):
     if keys:
         p = _params(c)
         text = ", ".join(f"{k}={p.get(k)}" for k in keys)
     else:
         text = c.meta.get("name") or os.path.basename(c.source)
-    return f"{text} (P{c.port})" if multi_port else text
+    return f"{text} (P{c.port})"
 
 
 def _load(path, port):
@@ -99,7 +99,7 @@ def build(groups, out_dir, cfg):
     all_curves = [c for g in groups for (c, _, _) in g["curves"]]
     ylim = cfg.get("db_range") or _auto_ylim(all_curves)
     written = []
-    title = cfg.get("title", "S11 comparison")
+    title = cfg.get("title", "Reflection comparison")
 
     unique = []
     seen = set()
@@ -116,7 +116,7 @@ def build(groups, out_dir, cfg):
             ax.plot(c.f / 1e9, c.db, "-", color=color, lw=1.5, label=label)
         _target(ax, band, modes)
         _style(ax, thr, xlim, ylim)
-        ax.set_ylabel("|S11| (dB)")
+        ax.set_ylabel("Reflection magnitude (dB)")
         ax.set_title(title)
         ax.legend(loc=cfg.get("legend_loc", "lower left"), fontsize=8, framealpha=0.9)
         fig.text(0.01, 0.005, FOOT, fontsize=6.5, color="0.4")
@@ -135,7 +135,7 @@ def build(groups, out_dir, cfg):
         _style(ax, thr, xlim, ylim)
         ax.set_title(g["title"], fontsize=10)
         ax.legend(loc="lower left", fontsize=7, framealpha=0.9)
-    axes[0][0].set_ylabel("|S11| (dB)")
+    axes[0][0].set_ylabel("Reflection magnitude (dB)")
     fig.suptitle(cfg.get("panorama_title", title), fontsize=12)
     fig.text(0.01, 0.005, FOOT, fontsize=6.5, color="0.4")
     fig.tight_layout(rect=[0, 0.02, 1, 0.95])
@@ -192,7 +192,7 @@ def trend_plot(rows, key, out_dir):
         return None
     pts.sort()
     xs = [p[0] for p in pts]
-    panels = [("Resonance (GHz)", [p[1] for p in pts]), ("|S11| at resonance (dB)", [p[2] for p in pts])]
+    panels = [("Resonance (GHz)", [p[1] for p in pts]), ("Reflection at resonance (dB)", [p[2] for p in pts])]
     if all(p[3] is not None for p in pts):
         panels.append(("Dmax (dBi)", [p[3] for p in pts]))
     fig, axes = plt.subplots(1, len(panels), figsize=(4.2 * len(panels), 3.8), dpi=150, squeeze=False)
@@ -247,7 +247,7 @@ def main(argv=None):
             items = []
             for spec in g["curves"]:
                 for c in _load(resolve(spec["file"]), spec.get("port", port)):
-                    items.append((c, spec.get("label") or _label(c, label_keys, False),
+                    items.append((c, spec.get("label") or _label(c, label_keys),
                                   spec.get("color") or PALETTE[k % len(PALETTE)]))
                     k += 1
             groups.append({"title": g.get("title", ""), "curves": items})
@@ -258,8 +258,7 @@ def main(argv=None):
         curves = [c for p in paths for c in _load(p, port)]
         if not curves:
             sys.exit("no reflection data found")
-        multi = len({c.port for c in curves}) > 1
-        items = [(c, _label(c, label_keys, multi), PALETTE[i % len(PALETTE)]) for i, c in enumerate(curves)]
+        items = [(c, _label(c, label_keys), PALETTE[i % len(PALETTE)]) for i, c in enumerate(curves)]
         size = max(1, a.group_size)
         for i in range(0, len(items), size):
             chunk = items[i:i + size]
@@ -290,7 +289,7 @@ def main(argv=None):
         w = csv.writer(fh)
         w.writerow(["label", "file", "port", "min_s11_db", "f_min_s11_ghz", "first_band_lo_ghz", "first_band_hi_ghz",
                     "first_band_fbw_pct", "zin_re_at_min", "zin_im_at_min", "dmax_dbi", "rad_efficiency",
-                    "converged", "hit_timestep_limit", "cells"])
+                    "converged", "hit_timestep_limit", "cells", "source_kind"])
         for r in rows:
             b = r["matched_bands"][0] if r["matched_bands"] else {}
             z = r["min_s11"].get("zin_ohm") or ["", ""]
@@ -299,7 +298,7 @@ def main(argv=None):
             w.writerow([r["label"], r["source"], r["port"], r["min_s11"]["s11_db"], r["min_s11"]["f_ghz"],
                         b.get("f_lo_ghz", ""), b.get("f_hi_ghz", ""), b.get("fractional_bw_pct", ""), z[0], z[1],
                         ff.get("dmax_dbi", ""), ff.get("rad_efficiency", ""), run.get("converged", ""),
-                        run.get("hit_timestep_limit", ""), (r.get("mesh") or {}).get("total_cells", "")])
+                        run.get("hit_timestep_limit", ""), (r.get("mesh") or {}).get("total_cells", ""), r["source_kind"]])
     written += [mpath, cpath]
     for p in written:
         print("wrote", p)

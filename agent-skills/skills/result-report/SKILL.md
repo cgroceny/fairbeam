@@ -20,8 +20,9 @@ supervisor can accept without opening the app. Upstream: the runs (MCP `run_simu
 `parameter_sweep`, the Designer's mesh convergence). Downstream: the user, or the
 `em-verification` skill for deeper root-cause analysis of disagreements with a paper.
 
-**Every number is an openEMS (FDTD) simulation, not a measurement. Say so in the report and in
-chat.** Paper values come from the paper's text/tables; digitized curves are approximate.
+Identify each curve's origin. Fairbeam solver results are simulated. For imported Touchstone or
+CSV data, use the acquisition details supplied by the author. Mark an unknown origin explicitly.
+Paper text and table values are reported values; digitized curves are approximate.
 
 ## Get the data (prefer MCP)
 
@@ -98,8 +99,9 @@ python3 scripts/paper_compare.py --sim <bundle.json> --paper fig5.csv --paper-la
     --out <figs>/paper_compare.png --json-out <figs>/paper_compare.json
 ```
 
-Output: resonance deviation in % of the paper value with a verdict (< 1 % match, 1–10 % close,
-> 10 % gap), both −10 dB bands and the RMS dB difference over the common range. Sparse digitized
+The comparison requires two samples from each curve in the common range. It reports resonance
+deviation and a verdict when both sampled minima are interior. Disjoint ranges, sparse overlap and
+edge minima are flagged. Both −10 dB bands and RMS differences use the common range. Sparse digitized
 points miss sharp minima; compare frequencies, not depths, from digitized data.
 4. List setup differences (port type, boundaries, mesh, materials, omitted connector or finite
    ground) using the translation table in the `fairbeam-modeling-guide` skill.
@@ -123,7 +125,7 @@ none) → detailed results (best result, sweep table, mesh convergence) → run 
   proves; a list of file paths is not a substitute.
 - Deviations in % of the paper value; frequencies to the precision the sampling supports
   (801 points over the band unless the run used `points`).
-- Name results as simulations ("simulated −10 dB band 2.43–2.47 GHz"), never "measured".
+- Label solver output as simulated. Keep imported reference curves labeled with their documented origin.
 - Write the report in the user's language when asked; figure labels stay English.
 
 ## Minimal report (no paper, one or two results)

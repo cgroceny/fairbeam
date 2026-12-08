@@ -152,12 +152,12 @@ reproduction is only comparable if the reader knows the differences.
 ## Not available in Fairbeam (do not carry over)
 
 FEM/frequency-domain solver and adaptive mesh refinement passes; dual-solver cross-validation;
-tetrahedral mesh; "expanded open" with automatic λ/8 in CST's sense (Fairbeam uses its own padding);
+tetrahedral mesh; automatic λ/8 padding for open boundaries (Fairbeam has its own padding settings);
 periodic/unit-cell boundaries and Floquet ports; AR-filter extrapolation; simultaneous
 amplitude/phase excitation of all ports in one run (Fairbeam drives one port per run and builds
 the S-matrix; array weights are applied in postprocessing); waveguide multi-mode ports and TM modes
 (TE only); template-based postprocessing; VBA history. Fields are exported as Fairbeam field planes
-and surface currents, not CST ASCII point clouds.
+and surface currents.
 
 ## References
 

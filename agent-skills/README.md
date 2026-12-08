@@ -6,8 +6,8 @@ Fairbeam's MCP server (`fairbeam mcp`, see [docs/MCP.md](../docs/MCP.md)): it re
 builds the design in Fairbeam, simulates it with openEMS on your machine and compares the result
 with the paper.
 
-These skills are experimental. They describe a workflow; every number they produce is an openEMS
-simulation, not a measurement, and the engineer decides whether a deviation is acceptable.
+These skills are experimental. Distinguish solver output from imported data and published
+measurements when interpreting a comparison. The engineer decides which deviations are acceptable.
 
 ## Skills
 

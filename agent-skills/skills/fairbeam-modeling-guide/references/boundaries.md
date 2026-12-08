@@ -62,6 +62,6 @@ plate with a PEC boundary unless the paper's plate is effectively infinite.
 
 ## Not available
 
-Periodic, unit-cell and Floquet boundaries (only a restricted normal-incidence PEC/PMC cell), CST's
-"expanded open" with automatic space, conformal/curved absorbers, adjustable PML thickness beyond
+General periodic, unit-cell and Floquet boundaries (only a restricted normal-incidence PEC/PMC cell),
+automatic λ/8 padding for open boundaries, conformal/curved absorbers, adjustable PML thickness beyond
 the 8-cell choice.
