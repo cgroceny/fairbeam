@@ -41,6 +41,8 @@ import "./fieldPlaneClock";
 import FieldPlaneScale from "./FieldPlaneScale";
 import { fieldPlaneMap, fieldPlaneMode, fieldPlanePart, fieldPlanePhase, fieldPlaneScale } from "../state";
 import { attachTransformOverlay } from "./transformOverlay";
+import { attachTransformHandles } from "./transformHandles";
+import { sizeOrthographic, viewportHeight, type ViewportCamera } from "./cameraProjection";
 import { attachBooleanOverlay } from "./booleanOverlay";
 import { booleanPreviewGeometry } from "../designer/booleanPreview";
 import { booleanKeysActive } from "../designer/booleanUi";
@@ -177,9 +179,12 @@ export default function Viewport() {
     host.appendChild(labels.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 1e6);
+    const perspective = new THREE.PerspectiveCamera(32, 1, 0.05, 1e6);
+    const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 1e6);
+    let camera: ViewportCamera = perspective;
+    const [toolCamera, setToolCamera] = createSignal<ViewportCamera>(camera);
     camera.up.set(0, 0, 1);
-    const controls = new OrbitControls(camera, renderer.domElement);
+    const controls = new OrbitControls<ViewportCamera>(camera, renderer.domElement);
     controls.enableDamping = false;
     controls.screenSpacePanning = true;
     // the wheel zooms towards the pointer, left drag orbits, middle and right drag pan
@@ -196,7 +201,7 @@ export default function Viewport() {
     sun.position.set(0.6, -0.8, 1.2);
     scene.add(sun);
 
-    const debugViewport = { camera, controls, scene, renderer };
+    const debugViewport = { get camera() { return camera; }, controls, scene, renderer };
     if (import.meta.env.DEV) (window as unknown as { __fairbeam: unknown }).__fairbeam = debugViewport;
 
     function renderScene(target: THREE.Scene, view: THREE.Camera) {
@@ -329,10 +334,38 @@ export default function Viewport() {
     const renderTask = frameTask(render);
     const requestRender = renderTask.request;
     let viewQuarterTurns = 0;
+    const parallelDirection = VIEW_DIRS.iso.clone();
+    function useProjection(parallel: boolean) {
+      const next = parallel ? orthographic : perspective;
+      if (next === camera) return;
+      const distance = Math.max(1e-9, camera.position.distanceTo(controls.target));
+      const height = viewportHeight(camera, distance);
+      next.position.copy(camera.position);
+      next.quaternion.copy(camera.quaternion);
+      next.up.copy(camera.up);
+      next.near = camera.near;
+      next.far = camera.far;
+      if (parallel) {
+        orthographic.zoom = 1;
+        sizeOrthographic(orthographic, perspective.aspect, height);
+      } else {
+        const nextDistance = height / viewportHeight(perspective, 1);
+        next.position.sub(controls.target).multiplyScalar(nextDistance / distance).add(controls.target);
+        next.near = Math.min(next.near, nextDistance / 500);
+        next.far = Math.max(next.far, nextDistance * 200);
+        next.updateProjectionMatrix();
+      }
+      next.updateMatrixWorld();
+      camera = next;
+      controls.object = next;
+      setToolCamera(next);
+    }
     const onControlsChange = () => {
       applyCameraRoll(camera, controls.target, viewQuarterTurns);
       const direction = camera.position.clone().sub(controls.target).normalize();
-      setView(CAMERA_VIEWS.find(({ id }) => direction.dot(VIEW_DIRS[id]) > 1 - 1e-8)?.id ?? null);
+      const preset = CAMERA_VIEWS.find(({ id }) => direction.dot(VIEW_DIRS[id]) > 1 - 1e-8)?.id ?? null;
+      if (camera === orthographic && direction.dot(parallelDirection) < 1 - 1e-8) useProjection(false);
+      setView(preset === "iso" && camera !== orthographic ? null : preset);
       updateGroundGrid(); requestRender();
     };
     controls.addEventListener("change", onControlsChange);
@@ -388,7 +421,7 @@ export default function Viewport() {
 
     function updateScaleBar() {
       const dist = camera.position.distanceTo(controls.target);
-      const worldPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / size.h;
+      const worldPerPx = viewportHeight(camera, dist) / size.h;
       const next = viewportScaleBar(worldPerPx, modelToMm(bundle()));
       const prev = scaleBar();
       // only when it changes: this runs every frame while orbiting
@@ -404,8 +437,9 @@ export default function Viewport() {
       if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
       renderer.setSize(size.w, size.h, false);
       labels.setSize(size.w, size.h);
-      camera.aspect = size.w / size.h;
-      camera.updateProjectionMatrix();
+      perspective.aspect = size.w / size.h;
+      perspective.updateProjectionMatrix();
+      sizeOrthographic(orthographic, perspective.aspect);
       requestRender();
     }
     const ro = new ResizeObserver(resize);
@@ -448,6 +482,8 @@ export default function Viewport() {
 
     function orientView(v: ViewName) {
       viewQuarterTurns = 0;
+      if (v === "iso") parallelDirection.copy(VIEW_DIRS.iso);
+      useProjection(v === "iso");
       const dist = camera.position.distanceTo(controls.target);
       camera.position.copy(controls.target).addScaledVector(VIEW_DIRS[v], dist);
       controls.update();
@@ -481,9 +517,10 @@ export default function Viewport() {
       }
       const direction = camera.position.clone().sub(controls.target).normalize();
       if (!direction.lengthSq()) direction.copy(VIEW_DIRS.iso);
-      const fov = THREE.MathUtils.degToRad(camera.fov);
-      const aspectFix = Math.max(1, 1 / camera.aspect);
+      const fov = THREE.MathUtils.degToRad(perspective.fov);
+      const aspectFix = Math.max(1, 1 / perspective.aspect);
       const dist = (radius / Math.sin(fov / 2)) * 1.08 * aspectFix;
+      if (camera === orthographic) sizeOrthographic(orthographic, perspective.aspect, viewportHeight(perspective, dist));
       camera.position.copy(center).addScaledVector(direction, dist);
       camera.near = dist / 500;
       camera.far = dist * 200;
@@ -496,13 +533,17 @@ export default function Viewport() {
     /** Put the camera at a saved pose (a design's opening view), with the near and far planes of a fit at that distance. */
     function applyPose(pose: CameraPose) {
       viewQuarterTurns = 0;
+      useProjection(pose.orthographic_height !== undefined);
+      if (pose.orthographic_height !== undefined) sizeOrthographic(orthographic, perspective.aspect, pose.orthographic_height);
       controls.target.set(...pose.target);
       camera.position.set(...pose.camera);
+      if (camera === orthographic) parallelDirection.copy(camera.position).sub(controls.target).normalize();
       const dist = camera.position.distanceTo(controls.target);
       camera.near = dist / 500;
       camera.far = dist * 200;
       camera.updateProjectionMatrix();
       controls.update();
+      onControlsChange();
       const b = bundle();
       if (b) { const { center, radius } = sceneRadius(b); framed = { center: center.clone(), radius }; }
       requestRender();
@@ -510,7 +551,11 @@ export default function Viewport() {
     // the designer's Opening view group: go to a pose (detail: the pose), or tell the current one (detail: a callback)
     const onCameraPose = (e: Event) => {
       const detail = (e as CustomEvent<unknown>).detail;
-      if (typeof detail === "function") { (detail as (pose: CameraPose) => void)(poseToSave(camera.position, controls.target)); return; }
+      if (typeof detail === "function") {
+        const height = camera === orthographic ? viewportHeight(orthographic, 0) : undefined;
+        (detail as (pose: CameraPose) => void)(poseToSave(camera.position, controls.target, height));
+        return;
+      }
       const pose = validPose(detail);
       if (!pose) return;
       applyPose(pose);
@@ -549,7 +594,8 @@ export default function Viewport() {
       const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.01);
       const direction = camera.position.clone().sub(controls.target).normalize();
       if (!direction.lengthSq()) direction.copy(VIEW_DIRS.iso);
-      const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2) * 1.08 * Math.max(1, 1 / camera.aspect);
+      const dist = radius / Math.sin(THREE.MathUtils.degToRad(perspective.fov) / 2) * 1.08 * Math.max(1, 1 / perspective.aspect);
+      if (camera === orthographic) sizeOrthographic(orthographic, perspective.aspect, viewportHeight(perspective, dist));
       camera.position.copy(center).addScaledVector(direction, dist);
       camera.near = dist / 500;
       camera.far = dist * 200;
@@ -592,8 +638,7 @@ export default function Viewport() {
         marker.scale.setScalar(glyphRadius * (isElement ? 0.55 : 1.05));
         // Port rings keep a minimum screen size, like the port glyph; element rings follow the model.
         updates.push(() => {
-          const worldPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-            * camera.position.distanceTo(marker.position) / Math.max(host.clientHeight, 1);
+          const worldPerPixel = viewportHeight(camera, camera.position.distanceTo(marker.position)) / Math.max(host.clientHeight, 1);
           marker.quaternion.copy(camera.quaternion);
           if (!isElement) marker.scale.setScalar(Math.max(glyphRadius * 1.05, worldPerPixel * 9));
           // Skip fully faded rings.
@@ -1164,9 +1209,10 @@ export default function Viewport() {
     host.addEventListener("keydown", onContextKey, true);
     // the designer's draw tools (work-plane grid, rubber band, snapping)
     const detachTransform = attachTransformOverlay(scene, requestRender);
+    attachTransformHandles(host, renderer.domElement, scene, toolCamera, requestRender);
     const detachBoolean = attachBooleanOverlay(scene, requestRender);
-    const detachDraw = attachDrawOverlay({ host, canvas: renderer.domElement, scene, camera, requestRender, bundle });
-    const detachVertex = attachVertexOverlay({ host, canvas: renderer.domElement, scene, camera, requestRender, bundle });
+    const detachDraw = attachDrawOverlay({ host, canvas: renderer.domElement, scene, camera: toolCamera, requestRender, bundle });
+    const detachVertex = attachVertexOverlay({ host, canvas: renderer.domElement, scene, camera: toolCamera, requestRender, bundle });
 
     // ---- keyboard: orbit, pan, zoom, views, fit, and Tab through the parts
     const ORBIT = THREE.MathUtils.degToRad(7.5);
@@ -1185,7 +1231,7 @@ export default function Viewport() {
       controls.update();
     }
     function pan(dx: number, dy: number) {
-      const dist = camera.position.distanceTo(controls.target);
+      const dist = viewportHeight(camera, camera.position.distanceTo(controls.target)) / viewportHeight(perspective, 1);
       const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0).multiplyScalar(dx * dist * 0.06);
       const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1).multiplyScalar(dy * dist * 0.06);
       camera.position.add(right).add(up);
@@ -1193,6 +1239,13 @@ export default function Viewport() {
       controls.update();
     }
     function zoom(factor: number) {
+      if (camera === orthographic) {
+        orthographic.zoom /= factor;
+        orthographic.updateProjectionMatrix();
+        controls.update();
+        requestRender();
+        return;
+      }
       const off = camera.position.clone().sub(controls.target).multiplyScalar(factor);
       camera.position.copy(controls.target).add(off);
       controls.update();
@@ -1413,7 +1466,8 @@ export default function Viewport() {
       Object.values(hiddenParts); // a part hidden or shown in the tree redraws the picture
       untrack(() => { void syncRendered().catch((e) => { console.error(e); setRenderedView(false); exportNotice(t("render.error.view", { error: String(e) })); }); });
     });
-    const unregisterView = registerViewProvider(() => ({ position: camera.position.toArray(), target: controls.target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(), fov: camera.fov }));
+    const unregisterView = registerViewProvider(() => ({ position: camera.position.toArray(), target: controls.target.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(), fov: perspective.fov,
+      ...(camera === orthographic && { projection: "orthographic" as const, halfHeight: viewportHeight(orthographic, 0) / 2 }) }));
     onCleanup(() => { unregisterView(); renderedDisposed = true; rendered?.dispose(); rendered = null; });
 
     // ---- screenshot

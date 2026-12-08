@@ -444,6 +444,12 @@ function PartInspector(props: { i: number; j?: number }) {
           path={`parts[${props.i}].primitives[${props.j!}].label`}
           onChange={(v) => edit((d) => { d.parts[props.i].primitives[props.j!].label = v || undefined; }, `parts[${props.i}].primitives[${props.j!}].label`)} />
       </Show>
+      <label class="dz-check"><input type="checkbox" id={fieldId(`parts[${props.i}].simulation_enabled`)}
+        checked={p().simulation_enabled !== false}
+        onChange={(e) => {
+          const enabled = e.currentTarget.checked;
+          set((q) => { if (enabled) delete q.simulation_enabled; else q.simulation_enabled = false; }, "simulation_enabled");
+        }} /> {t("props.part.includeInSimulation")}</label>
       <h3 class="dz-h">{t("props.geometry")}</h3>
       <Show when={p().booleanHistory}>{(h) =>
         <p class="note">{t("props.boolean", { op: hasKey(`props.boolean.op.${h().operation}`) ? t(`props.boolean.op.${h().operation}`) : h().operation, a: h().A.label || h().A.name, b: h().B.label || h().B.name })} {t(h().live ? "props.boolean.live" : "props.boolean.fixed")}{" "}

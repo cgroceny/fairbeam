@@ -87,7 +87,7 @@ export default { root: ${JSON.stringify(root)}, publicDir: ${JSON.stringify(pub)
   // Pre-optimize lazy workspace/editor/export imports so first use does not trigger Vite's
   // "optimized dependencies changed" reload or split CodeMirror across optimizer generations.
   // Scenarios serve the app; scanning other HTML entries can require unbuilt site assets.
-  optimizeDeps: { entries: ['index.html'], include: ['lucide-solid', 'three', 'three/addons/controls/OrbitControls.js', 'three/addons/environments/RoomEnvironment.js', 'three/addons/renderers/CSS2DRenderer.js', 'three/addons/exporters/GLTFExporter.js', 'three/addons/exporters/STLExporter.js', 'fflate', 'jspdf',
+  optimizeDeps: { entries: ['index.html'], include: ['lucide-solid', 'three', 'three/addons/controls/OrbitControls.js', 'three/addons/controls/TransformControls.js', 'three/addons/environments/RoomEnvironment.js', 'three/addons/renderers/CSS2DRenderer.js', 'three/addons/exporters/GLTFExporter.js', 'three/addons/exporters/STLExporter.js', 'fflate', 'jspdf',
     '@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/lang-python', '@codemirror/language', '@codemirror/search', '@codemirror/lint', '@lezer/highlight'] },
   server: { host: '127.0.0.1', port: ${vitePort}, strictPort: true, fs: { allow: ${JSON.stringify([root, dependencies])} }, watch: { ignored: ['**/.sim/**', '**/python/**', '**/src-tauri/target/**'] },
     proxy: { '/api': { target: 'http://127.0.0.1:${apiPort}', changeOrigin: false } } } };\n`);

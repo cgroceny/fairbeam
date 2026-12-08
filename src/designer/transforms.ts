@@ -18,3 +18,13 @@ export function openTransform(type: DesignTransform["type"], target: TransformTa
 export const [transformGuide, setTransformGuide] = createSignal<{kind:"axis"|"plane"; axis:number; point:[number,number,number]} | null>(null);
 
 export const [transformSourceGeometry, setTransformSourceGeometry] = createSignal<Primitive[]>([]);
+
+type Triple = [number, number, number];
+export type HandleUpdate = { mode: "translate" | "scale"; value: Triple } | { mode: "rotate"; axis: "x" | "y" | "z"; degrees: number };
+export interface TransformHandles {
+  mode: "translate" | "rotate" | "scale";
+  position: Triple;
+  /** The viewport retains this callback throughout a drag to preserve its starting values. */
+  update: (update: HandleUpdate) => void;
+}
+export const [transformHandles, setTransformHandles] = createSignal<TransformHandles | null>(null);

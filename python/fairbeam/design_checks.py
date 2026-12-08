@@ -30,7 +30,7 @@ from .designer_dispersion import resolved_input
 from .design import (AXES, DT_SAFETY, auto_timesteps, ringdown_steps, EFFICIENCY_POINTS_DEFAULT, EFFICIENCY_POINTS_MAX, EFFICIENCY_POINTS_MIN, FIELD_PLANE_FREQS_MAX,
                      FIELD_PLANES_MAX, IDENTITY,
                      MAX_PRIMITIVES, DesignError, polyhedron_faces, apply_cuts, cut_pieces, sheet_plane, check_design, evaluate, in_plane, live_primitives, map_primitive, names_in, on_plane, prim_bbox, prim_contains, resolve_cuts,
-                     port_feeds, resolve_primitive, sheet_transform_issues, thin_metal_limit, thin_sheets, transform_maps, wg_cutoff_ghz,
+                     port_feeds, resolve_primitive, sheet_transform_issues, simulation_parts, thin_metal_limit, thin_sheets, transform_maps, wg_cutoff_ghz,
                      wg_mode)
 from .pattern_grid import PATTERN_STEP_MIN, PATTERN_STEP_MAX
 from .farfield_fields import field_budget_for_steps
@@ -463,6 +463,8 @@ class _Lint:
             if pt["name"] in seen:
                 self.error(f"{w}.name", "part-name-duplicate", f"another solid is already called {pt['name']!r}")
             seen.add(pt["name"])
+            if pt.get("simulation_enabled") is False:
+                continue
             if not pt["primitives"]:
                 self.warn(w, "part-empty", "this solid has no shapes")
             comp = pt.get("component")
@@ -560,7 +562,7 @@ class _Lint:
             if isinstance(history, dict) and history.get("live"):
                 boolean_operand_transforms(history.get("A") or {}, f"{w}.booleanHistory.A")
                 boolean_operand_transforms(history.get("B") or {}, f"{w}.booleanHistory.B")
-        if not any(self._metal(pt) for pt in self.d.get("parts", [])) and not any(p.get("type") == "coaxial" for p in self.d.get("ports", [])):
+        if not any(self._metal(pt) for _, pt in simulation_parts(self.d)) and not any(p.get("type") == "coaxial" for p in self.d.get("ports", [])):
             self.error("parts", "no-metal", "the design has no metal solid: nothing to excite or radiate")
 
     def _metal(self, pt) -> bool:
@@ -1017,7 +1019,7 @@ class _Lint:
         """Cuts that cut nothing, overlap a solid of their part (a cut removes area from flat sheets,
         not from a solid) or remove a whole sheet."""
         materials = {m["name"]: m for m in self.d.get("materials", [])}
-        for i, pt in enumerate(self.d.get("parts", [])):
+        for i, pt in simulation_parts(self.d):
             if not pt.get("cuts"):
                 continue
             w = f"parts[{i}]"
@@ -1393,7 +1395,7 @@ class _Lint:
         materials = {m["name"]: m for m in self.d.get("materials", [])}
         out, total = [], 0
         self.partial = False
-        for i, pt in enumerate(self.d.get("parts", [])):
+        for i, pt in simulation_parts(self.d):
             metal = materials[pt["material"]]["kind"] == "metal"
             base, explicit = [], []
             shapes = pt["primitives"]
@@ -1863,6 +1865,8 @@ class _Lint:
             check_design(structure)
         except DesignError as e:
             code = "requirements" if e.where == "requirements" else "expr" if ".group" in (e.where or "") or e.where in ("mesh.refine_features", "far_field.circular", "far_field.complex_fields") else "structure"
+            if (e.where or "").endswith(".simulation_enabled"):
+                code = "expr"
             if match := re.fullmatch(r"materials\[(\d+)\]\.dispersion", e.where or ""):
                 self.error(f"materials.{d['materials'][int(match[1])]['name']}.dispersion", "dispersion", e.detail)
                 return self.out

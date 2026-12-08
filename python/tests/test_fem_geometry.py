@@ -144,6 +144,10 @@ class EvaluatedDesignGeometry(unittest.TestCase):
         ]
         with self.assertRaisesRegex(FEMGeometryError, r"parts\[0\]\.transforms"):
             mesh_design(design, domain_mm=(0, 0, 0, 2000, 1, 1), max_cell_mm=1)
+        design["parts"][0]["simulation_enabled"] = False
+        design["parts"].append(block("active", "substrate", [0, 0, 0], [1, 1, 1]))
+        mesh = mesh_design(design, domain_mm=(0, 0, 0, 2, 2, 2), max_cell_mm=1)
+        self.assertEqual(mesh.regions[1]["source_parts"], ["active"])
 
     def test_boolean_and_cut_geometry_are_rejected_before_resolution(self):
         for field, value in (("cuts", [{"start": [0, 0, 0], "stop": [1, 1, 0]}]),
