@@ -17,9 +17,9 @@ For opening, saving, moving and recovering a project, read [Project files (.fb)]
   without editing geometry. Completions observed in the current document's workspace mark it
   unsaved. A successful save acknowledges the results it started with; later completions still
   need another save. Results skipped by the storage adapter produce a persistent warning.
-- Save As creates a separate document identity and editable workspace copy. Choose a new filename:
-  replacing an existing destination through Save As is currently refused, even if the native
-  picker offered an overwrite confirmation. The model list is refreshed before selecting the
+- Save As to the current open path uses the existing authorized handle, UUID and revision for an
+  ordinary Save. A new filename creates a separate document identity and editable workspace copy.
+  An unrelated existing destination is refused. The model list is refreshed before selecting the
   copy, so a simulation can start immediately with its own model and parameters.
 - Reopening a document uses its stable UUID instead of importing another workspace copy. Moving
   the `.fb` file and its adjacent result folder together preserves relative result references.
