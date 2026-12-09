@@ -320,6 +320,18 @@ class CompositeMeasurementTests(unittest.TestCase):
         self.assertEqual(f.expected_indices(meta,layout['lc_i_C7g']),[[2,1,1],[5,3,1]])
         self.assertEqual(f.expected_indices(meta,layout['lc_v_C7g']),[[4,2,1],[4,2,2]])
 
+    def test_refined_ports_measure_voltage_on_the_box_center(self):
+        _, meta = f.build(2, 1)
+        layout = f.probe_layout(meta)
+        # On the 2 mm mesh the native voltage probe is on y = 6 mm (index 11).
+        # The old y = 4 mm prediction only worked when the coarse mesh snapped down.
+        for name, x_idx in (('port_ut_1', 8), ('port_ut_2', 56)):
+            with self.subTest(probe=name):
+                self.assertEqual(f.expected_indices(meta, layout[name]),
+                                 [[x_idx, 11, 2], [x_idx, 11, 6]])
+        self.assertEqual(f.expected_indices(meta, layout['port_it_1']), [[5, 9, 3], [10, 12, 3]])
+        self.assertEqual(f.expected_indices(meta, layout['port_it_2']), [[53, 9, 3], [58, 12, 3]])
+
     def test_probe_clock_rejects_missing_or_shifted_half_step(self):
         _,meta=f.build(1,1);dt=meta['declared_dt_s'];stride=int(1/(2*f.FREQUENCIES[-1]*dt))//f.OVERSAMPLING
         meta['native']=dict(dt_s=dt,numerical_time_s=3*stride*dt)
