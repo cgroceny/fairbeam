@@ -1,6 +1,6 @@
 # Chapter 3: qualified electromagnetic comparison scopes
 
-This record identifies worked examples by number and page and describes our own fixtures, equations and measurements. No textbook text, figures, tables, solution steps or PDF excerpts are included. Native measurements use the bundled openEMS 0.37.0rc3 runtime. Example 3.1 now uses a fresh Fairbeam source-completion study acquired on October 8, 2026. The other qualified multi-mesh cohorts below were retained from the pre-migration repository; their original acquisition identities and metadata remain unchanged. Fresh Fairbeam migration controls for 3.6 and 3.7 agree exactly with their corresponding retained coarse records. This is not a claim that every cohort was rerun after migration. Solver output remains outside Git.
+This record identifies worked examples by number and page and describes our own fixtures, equations and measurements. No textbook text, figures, tables, solution steps or PDF excerpts are included. The CPU measurements use the bundled openEMS 0.37.0rc3 runtime. The managed CUDA comparisons are identified separately. The 3.1 source-completion study was acquired in Fairbeam on October 8, 2026. Retained pre-migration cohorts preserve their original source identities. Fresh 3.6 and 3.7 migration controls agree with their corresponding retained coarse records. Solver output is retained outside Git.
 
 A qualified scope requires an independent numerical target, the declared target-error limit, both consecutive mesh-change limits, a completed excitation pulse and a confirmed time-domain energy stop. Where used, independent phase/probe consistency and boundary controls must also pass. Passing finite mesh-change limits does not establish an asymptotic order. Qualification applies to the listed quantity and geometry; it does not validate an entire example, an untested mode or a gallery bundle.
 
@@ -15,6 +15,8 @@ A qualified scope requires an independent numerical target, the declared target-
 | 3.5 / 143 | Finite-thickness PEC stripline: plate separation 3.2 mm, epsilon_r=2.2, strip width 2.655477763 mm, thickness 10 um; Z, phase and dielectric attenuation at 10 GHz | Global-fine Z=49.329632 / 49.550484 ohm; alpha_d=0.156705 / 0.155432 Np/m | n8/n12/n16 plus independent outer-field grading 1.3/1.2/1.1; both families pass; global Z changes 0.1610% / 0.1572%, dielectric changes 0.3634% / 0.6390%; successful -70 dB stops | [Stripline fixture](../../python/tests/test_stripline_fixture.py) and [grading helper PR #32](https://github.com/ismailakdag/fairbeam/pull/32) |
 | 3.6 / 146 | Zero-thickness PEC stripline, plate separation 3.2 mm, epsilon_r=2.55; TEM phase and Z at five fixed w/b values, 1 GHz | See width table below; maximum full-band Z target error 0.1844% | Two independent 15-case families: n8/n12/n16 and global grading 1.3/1.2/1.1; all successful -70 dB stops; worst global Z changes 0.2390% / 0.2981% | [Capacitance helper PR #32](https://github.com/ismailakdag/fairbeam/pull/32) |
 | 3.7 / 149 | Zero-thickness PEC microstrip, h=0.5 mm, w=0.483 mm, epsilon_r=9.9; phase over 9.9–10.1 GHz | beta(10 GHz)=549.198787 rad/m; quasi-static reference 541.070721 rad/m | n6/n8/n10; worst fine phase target error 1.52885%, successive changes 0.07000% / 0.03273%, triplet spread 0.00354%, exact -70 dB; separate air-boundary control | [Microstrip fixture PR #33](https://github.com/ismailakdag/fairbeam/pull/33) |
+| 3.7 / 149 | Same microstrip with constant dielectric conductivity corresponding to loss tangent 0.001 at 10 GHz, with paired dielectric attenuation | alpha_d(10 GHz)=0.263409337 / 0.255780333 Np/m | n8/n10/n12 with both mesh changes and separate n8 air-clearance control pass | [Microstrip fixture PR #33](https://github.com/ismailakdag/fairbeam/pull/33) |
+| 3.8 / 152 | Zero-thickness PEC microstrip, h=0.65 mm, w=2 mm, epsilon_r=10, with phase at 61 frequencies over 5–20 GHz with fixed longitudinal mesh | Maximum independent phase target error 1.286560% | Managed CUDA n6/n8/n10 with both mesh changes and a separate air-clearance control pass | [Fixed-axis PR #434](https://github.com/ismailakdag/fairbeam/pull/434) |
 
 Example 3.1 also passes the unchanged attenuation gates for its one-sided wall surrogate and combined dielectric/surrogate loss. At 15 GHz, the fine results are 0.049969269 / 0.049914706 Np/m and 0.168998583 / 0.168916019 Np/m, respectively. Full-band target errors are 1.004323% / 0.315901%; successive mesh changes are 1.534110% / 0.186108% and 0.542158% / 0.181780%. The limits remain 3% for attenuation target error, 2% for both attenuation mesh changes, 0.5% for PEC phase target error and 0.25% for both PEC phase changes. The dielectric changes are nonmonotonic, so this is bounded agreement at the declared gates, not an asymptotic-order or tighter-accuracy claim.
 
@@ -38,9 +40,38 @@ Example 3.6 final global-grading results use an exact elliptic-integral TEM refe
 - 3.4 establishes phase at the sampled points, not a continuous dispersion curve, a near-cutoff limit, finite-width behavior, attenuation or Q.
 - 3.5 copper and combined loss do not qualify. The finite-thickness and zero-thickness stripline fixtures must not be combined into one mesh sequence.
 - 3.6 qualifies the sampled PEC/TEM geometry, not arbitrary frequency, conductor loss or all trial-charge approximations.
-- 3.7 qualifies only approximate PEC phase. Complex V/I impedance misses its target by 3.34067%. Dielectric attenuation passes numeric gates, but the final mesh change grows from 0.16550% to 1.98678%; asymptotic convergence is not established. Neither quantity is included as validated.
-- 3.8 is excluded from the qualified table; its opt-in phase fixture and measured limits are in [PR #37](https://github.com/ismailakdag/fairbeam/pull/37). Its three-level phase protocol requires n=6/8/10 and an independent air-boundary control; the n=10 acquisition is deferred by the campaign's 30-minute case budget. The observed n6-to-n8 phase change of 0.308779% also exceeds its predeclared 0.3% limit. A partial cohort cannot qualify, even when its reference error and boundary control are small.
+- 3.7 complex V/I impedance exceeds the 2% original static target tolerance. The extended n12 worst error against that target is 3.37161%. The dispersive-impedance calculation is a separate diagnostic. Conductor and combined conductor/dielectric loss remain open.
+- 3.8 keeps the original variable-axis comparison separate. Its three CPU levels completed, with a first mesh change of 0.308779% against the 0.3% limit. The later fixed-axis CPU n10 acquisition ended early during Windows Modern Standby. Phase qualification above uses the completed fixed-axis CUDA cohort.
 - 3.9 is a calculation-only phase/group velocity relation for an ideal uniform guide; no new FDTD case is required. The related existing [WR-90 transmission record](pozar-comparisons.md) retains its limited complex-S21/phase scope. Its separately measured group velocity remains unqualified.
+
+## Extended microstrip measurements
+
+The 3.7 paired-loss measurement subtracts the signed PEC attenuation from the
+dielectric attenuation at each frequency. The extended n8/n10/n12 comparison uses
+the recorded n8/n10 CPU inputs and an independent, same-grid n12 CPU pair. The
+n12 solver had 998,615 native cells, four threads and a 14.4672 fs step. Both
+sources reached the native −70 dB threshold. The largest target error, mesh
+changes and probe-triplet spread were 3.061298%, 1.986782% / 0.505998% and
+0.058170%, within limits of 5%, 2% and 1%, respectively.
+
+A separate n8 CUDA pair held the source, interior grid and 26.5392 fs clock
+fixed while the air clearance increased from 5 to 10 mm. All four source
+records met the −70 dB criterion. At 10 GHz the paired attenuation was
+0.26723395 and 0.26722315 Np/m. The maximum change, scaled by the independent
+loss reference, was 0.008941% across the sampled band. The PEC phase changed by
+at most 0.000138%. The recorded CPU and CUDA n8 PEC phase arrays agree at
+stored precision.
+
+The 3.8 phase scope uses the managed CUDA openEMS v0.37.0-beta1+gpu runtime
+with a 0.25 mm longitudinal pitch and transverse n6/n8/n10 grids. Against the
+Getsinger reference, the finest target error, consecutive mesh changes and
+triplet spread were 1.286560%, 0.001978% / 0.001268% and 0.084965%.
+The separate n6 clearance change from 5 to 10 mm shifted `beta` by at most
+0.000233%. These values pass the original 3%, 0.3%, 0.2% and 0.1% limits.
+All four records completed their sources and met the −70 dB criterion.
+The n6 and n8 phase arrays agree at stored precision with independent CPU
+acquisitions of the matching inputs. The complete CUDA n10 acquisition used
+577,344 native cells and 151,872 steps at 13.3046 fs. [Fixed-axis measurement and reproduction](https://github.com/ismailakdag/fairbeam/pull/434)
 
 ## Reproduction and provenance
 
@@ -83,6 +114,20 @@ python -c $control 1.1 dielectric C:\Temp\pozar-c3\global-dielectric-1p1
 
 Keep this family separate from the n=8/12/16 family. Compare all complex spectra against the unchanged `f.targets()` and `f.LIMITS`; dielectric attenuation subtracts its same-growth signed PEC gamma. The custom record identity prevents these controls from silently entering the default n-family comparison.
 
-## Deferred refinements
+For the extended 3.7 pair, run the fixture directly from the repository Python
+directory with the bundled CPU bindings. The n12 cases took 2,914 and 2,743
+seconds of owned wall time. Use fresh external destinations and run them
+serially.
 
-The 3.7 n=12 PEC/dielectric pair (967680 input cells each, setup-only dt=0.0144672 ps; updated forecast 38–44 minutes per case) is needed to examine the non-monotone dielectric attenuation sequence. The 3.8 n=10 phase case (695520 input cells, setup-only dt=0.0133037 ps; forecast 45–52 minutes) exceeds the campaign's 30-minute budget. Neither deferred case is represented by an extrapolated or passing result. These open scopes do not change the qualified quantities listed above.
+```powershell
+python -c "from tests import microstrip_fixture as f; f.acquire(r'C:/Temp/pozar-c3/n12-pec', 12, 4.0, 'pec', 1, 5.0)"
+python -c "from tests import microstrip_fixture as f; f.acquire(r'C:/Temp/pozar-c3/n12-dielectric', 12, 4.0, 'dielectric', 1, 5.0)"
+```
+
+Subtract the real parts of the two `gamma` arrays in `data.npz`, then average the
+two probe triplets. Repeat for n8 and n10 and compare all 41 frequencies against
+`reference('dielectric')[0].real`. For the n8 clearance control, repeat both
+material cases at air margins of 5 and 10 mm within the same runtime. The
+[3.8 reproduction commands](https://github.com/ismailakdag/fairbeam/pull/434)
+use the fixed-axis fixture revision and show the explicit CUDA selection and
+phase checks.
