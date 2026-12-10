@@ -845,3 +845,11 @@ Kayıttaki [açık ölçüm özeti, manifestler ve çevrimdışı hesap denetimi
 13 tablo satırını, altı mesh/kontrol ve yedi çift yüzey karşılaştırmasını kapsar.
 Bu denetim yayımlanan hesabı ve bildirilen kabul bilgilerini kontrol eder;
 katkıcının sakladığı özgün ham alanları bağımsız olarak yeniden işlemez.
+
+## 25. Bölüm 1 alan karşılaştırmaları
+
+[Bölüm 1 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-01.md),
+boşluktaki yüzey akımını, normal gelişte bakır arayüzünü ve 45 derecede
+TE/TM dielektrik arayüzünü toplar. Her kapsam üç mesh, ayrı bir hacim veya
+derinlik kontrolü ve kaynak tamamlandıktan sonra ulaşılan yerel enerji
+durdurma ölçütlerini içerir. Kayıt fikstürleri ve çoğaltma komutlarını bağlar.
