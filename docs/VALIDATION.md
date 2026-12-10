@@ -30,6 +30,7 @@ them. Fairbeam is provided without warranties, with liability limited as describ
 | Array superposition | a single driven element through `fairbeam.array.combine` reproduces openEMS' realized gain (6.019 dBi) and pattern Dmax exactly; 2×1 patch coupling S21 −17.3 dB |
 | Automatic mesh | dipole −0.07 % and patch −0.10 % from the converged hand-meshed resonances, with similar or fewer cells ([MESHING.md](MESHING.md)) |
 | Branch-line coupler, 2.4 GHz | S21 −3.21 / S31 −2.99 dB, 90.0°, S11 −34 dB, S41 −35 dB at 2.4 GHz (branches trimmed 3.5 %; textbook lengths center 3.8 % high) |
+| Fixed-support capacitive TEM cell | At 2.4–3.2 GHz, three meshes passed the circuit and point-to-three-column checks. The largest complex S target error was 0.0000322161 and the largest successive mesh difference was 0.0000427963. [Chapter 8 record](benchmarks/pozar-chapter-08.md). |
 | Stepped-impedance low-pass | Chebyshev passband (0.42 dB ripple) reproduced; −3 dB cutoff 2.36 GHz vs 2.49 GHz ideal-line and 2.65 GHz lumped prototype (step discontinuities and βl up to 1 rad) |
 | Waveguide port (WR-90 through guide) | \|S11\| < −40 dB, \|S21\| = 0 ± 0.004 dB, β within 0.2 % of theory over 8-12 GHz |
 | Focused WR-90 transmission comparison | On 30/40/50 cells/λ meshes, complex S21 and its 10 GHz phase meet the declared target and both mesh-step tolerances; finest max \|ΔS21\| 0.00632 over 8.2-11.8 GHz and phase error −0.137°. Scope and reproduction are in section 18. |
