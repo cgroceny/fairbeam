@@ -1125,16 +1125,18 @@ The record contains our model parameters, equations and numerical results, and a
 ## 19. Chapter 3 comparison scopes
 
 The [Chapter 3 record](benchmarks/pozar-chapter-03.md) collects matching, mesh-qualified
-quantities for Examples 3.1–3.7, with reproduction commands and explicit model limits.
+quantities for Examples 3.1–3.8, with reproduction commands and explicit model limits.
 Example 3.1 uses a fresh source-completed 20/30/40 study with exact -80 dB stops;
 the historical prematurely stopped columns remain excluded. Other retained cohorts
 and migration controls keep their original provenance. The record states finite
 mesh-change limits and nonmonotonicity explicitly; qualification applies only to
 each listed quantity and geometry, not an asymptotic order.
 
-It excludes conductor-loss discrepancies, the unqualified microstrip impedance/loss
-results, the incomplete 3.8 mesh sequence and the separate group-velocity limitation
-noted above. No gallery model or generated bundle is changed.
+The microstrip scopes include paired dielectric attenuation for 3.7 and sampled
+phase from 5 to 20 GHz for 3.8 on a fixed longitudinal grid using Fairbeam's managed
+CUDA runtime. The record describes the open conductor-loss and static-impedance
+comparisons, the variable-axis 3.8 mesh sequence, and the separate group-velocity
+measurement.
 
 ## 20. Chapter 4 comparison scopes
 
