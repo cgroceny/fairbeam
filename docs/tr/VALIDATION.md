@@ -733,7 +733,7 @@ Kayıt model parametrelerimizi, denklemleri ve sayısal sonuçları içerir; gal
 
 ## 19. Bölüm 3 karşılaştırma kapsamları
 
-[Bölüm 3 kaydı](benchmarks/pozar-chapter-03.md), Örnek 3.1–3.7 için hedefi ve mesh
+[Bölüm 3 kaydı](benchmarks/pozar-chapter-03.md), Örnek 3.1–3.8 için hedefi ve mesh
 ölçütlerini sağlayan büyüklükleri, çoğaltma komutları ve açık model sınırlarıyla toplar.
 Örnek 3.1, kaynak darbesi tamamlanmış ve tam -80 dB duruşlu yeni 20/30/40 çalıştırma
 grubunu kullanır; tarihsel erken durdurulmuş kolonlar kapsam dışında kalır. Diğer
@@ -741,9 +741,10 @@ eski gruplar ve taşıma kontrolleri özgün kaynak bilgilerini korur. Kayıt so
 farkı sınırlarını ve monoton olmayan değişimi açıkça belirtir; kabul yalnızca
 listelenen büyüklük ve geometri için geçerlidir, asimptotik sıra iddiası taşımaz.
 
-İletken kaybı sapmaları, kabul edilmeyen mikroşerit empedans/kayıp sonuçları, eksik 3.8
-mesh dizisi ve yukarıda belirtilen ayrı grup hızı sınırlaması bu kapsamın dışındadır.
-Hiçbir galeri modeli veya üretilmiş paket değişmez.
+Mikroşerit kapsamları 3.7 için eşlenik dielektrik zayıflamayı, 3.8 için Fairbeam'in
+yönetilen CUDA çalışma ortamında sabit boyuna ağla 5–20 GHz arasında örneklenen fazı
+içerir. Kayıt açık iletken kaybı ve statik empedans karşılaştırmalarını, 3.8'in
+değişken boyuna ağ dizisini ve ayrı grup hızı ölçümünü açıklar.
 
 ## 20. Bölüm 4 karşılaştırma kapsamları
 
