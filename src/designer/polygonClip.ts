@@ -197,6 +197,29 @@ function bounds(r: Ring): [number, number, number, number] {
   return [x0, y0, x1, y1];
 }
 
+// Sweep order makes each chain x-monotone. Only a matching full end can extend it.
+// Splits, point contacts and gaps start new chains, so holes stay open.
+function stripChains(traps: Trap[], eps: number): Ring[] {
+  type Chain = { lower: Ring; upper: Ring };
+  const chains: Chain[] = [];
+  const ends = new Map<string, Chain>();
+  for (const { xa, xb, yba, ybb, yta, ytb } of traps) {
+    const start = `${xa},${yba},${yta}`;
+    let chain = ends.get(start);
+    if (chain) ends.delete(start);
+    else {
+      chain = { lower: [[xa, yba]], upper: yta - yba > eps ? [[xa, yta]] : [] };
+      chains.push(chain);
+    }
+    chain.lower.push([xb, ybb]);
+    if (ytb - ybb > eps) {
+      chain.upper.push([xb, ytb]);
+      ends.set(`${xb},${ybb},${ytb}`, chain);
+    }
+  }
+  return chains.map(({ lower, upper }) => lower.concat(upper.reverse()));
+}
+
 /**
  * A op B for rings (any orientation; the rings of one operand are united): simple
  * counter-clockwise polygons without holes, in a deterministic order. `eps`: see clipTolerance.
@@ -204,6 +227,7 @@ function bounds(r: Ring): [number, number, number, number] {
 export function clipPolygons(A: Ring[], B: Ring[], mode: ClipMode, eps = clipTolerance([A, B])): Ring[] {
   const clean = (rings: Ring[]) => rings.map((r) => normaliseRing(r, eps)).filter((r): r is Ring => !!r);
   const traps = trapezoids(clean(A), clean(B), mode, eps);
+  if (traps.length > MERGE_LIMIT) return clean(stripChains(traps, eps));
   let pieces: Ring[] = traps.map((t) => {
     const r: Ring = [[t.xa, t.yba], [t.xb, t.ybb]];
     if (t.ytb - t.ybb > eps) r.push([t.xb, t.ytb]);
@@ -231,23 +255,21 @@ export function clipPolygons(A: Ring[], B: Ring[], mode: ClipMode, eps = clipTol
     }
     return out;
   });
-  if (pieces.length <= MERGE_LIMIT) {
-    const box = pieces.map(bounds);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (let i = 0; i < pieces.length; i++) {
-        let j = i + 1;
-        while (j < pieces.length) {
-          const a = box[i], b = box[j];
-          const touch = a[0] <= b[2] + eps && b[0] <= a[2] + eps && a[1] <= b[3] + eps && b[1] <= a[3] + eps;
-          const joined = touch ? join(pieces[i], pieces[j], eps) : null;
-          if (joined) {
-            pieces[i] = joined; box[i] = bounds(joined);
-            pieces.splice(j, 1); box.splice(j, 1);
-            changed = true; j = i + 1;
-          } else j++;
-        }
+  const box = pieces.map(bounds);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < pieces.length; i++) {
+      let j = i + 1;
+      while (j < pieces.length) {
+        const a = box[i], b = box[j];
+        const touch = a[0] <= b[2] + eps && b[0] <= a[2] + eps && a[1] <= b[3] + eps && b[1] <= a[3] + eps;
+        const joined = touch ? join(pieces[i], pieces[j], eps) : null;
+        if (joined) {
+          pieces[i] = joined; box[i] = bounds(joined);
+          pieces.splice(j, 1); box.splice(j, 1);
+          changed = true; j = i + 1;
+        } else j++;
       }
     }
   }
