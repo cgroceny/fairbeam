@@ -57,7 +57,7 @@ Frozen target frequency/Q limits are 0.2%/3%, both successive mesh limits 0.05%/
 
 ## Boxed dielectric Q for 6.2
 
-Our 22.418017399 mm by 5.117111454 mm microstrip has a homogeneous dielectric with relative permittivity 2.2 and constant conductivity 0.000231431211659 S/m. Longitudinal symmetry and the PEC box separate this dielectric-loss measurement from the open resonator. The two probes measure a free decay pole. The distributed uniform-line Q is evaluated at the measured resonance, using the same loss formula and frozen thresholds as the original fixture.
+Our 22.418017399 mm by 5.117111454 mm microstrip sits on a 1.59 mm substrate with relative permittivity 2.08 and constant conductivity 0.000231431211659 S/m. The transverse symmetry plane and prescribed open-end plane use PMC. The other faces, including the longitudinal symmetry plane, use PEC. The two probes measure a free decay pole. The distributed uniform-line Q is evaluated at the measured resonance, using the same loss formula and frozen thresholds as the original fixture.
 
 | Mesh and transverse air clearance | Native cells | Time step / ps | Natural −70 dB stop / µs | Measured Q | Distributed reference Q | Independent energy Q |
 |---|---:|---:|---:|---:|---:|---:|
