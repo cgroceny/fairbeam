@@ -1237,3 +1237,11 @@ The record includes [public reduced samples, manifests and an offline replay](be
 for all 13 table rows and six mesh/control plus seven two-surface comparisons.
 This checks the published arithmetic and reported admission metadata; it does
 not independently replay the original raw fields retained by the contributor.
+
+## 25. Chapter 1 field comparisons
+
+The [Chapter 1 record](benchmarks/pozar-chapter-01.md) collects the vacuum
+current sheet, the normal-incidence copper interface, and the 45-degree
+TE/TM dielectric interface. Each scope includes three meshes, a separate
+enclosure or depth control, and native energy stops after source completion.
+The record links the fixtures and their reproduction commands.
