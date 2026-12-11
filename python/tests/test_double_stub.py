@@ -64,9 +64,12 @@ def read_case(path, n, kind, column, expanded=False):
 def calibration(columns, n):
     """Recover a 5-mm line transfer matrix from two independent field states.
 
-    Averaging the dual currents multiplies I by cosh(gamma*dx/2). This is a
-    similarity transform of the line matrix: its trace, and therefore gamma,
-    is unchanged. Correct Zc by that same known spatial factor afterward.
+    The eigenvalues of the ideal line are exp(+/-gamma*length). Their ratio
+    cancels any common scale between the two measured states. The line is
+    shorter than a quarter wavelength over the fixture band, so the principal
+    log recovers the phase apart from eigenvalue order. Averaging the dual
+    currents changes the state basis, which preserves the eigenvalues.
+    Correct Zc by the corresponding cosh(gamma*dx/2) factor afterward.
     """
     gammas, zs, transfer_errors = [], [], []
     for p in (0, 1):
@@ -78,7 +81,8 @@ def calibration(columns, n):
             raise ValueError('ill-conditioned independent through-line states')
         transfer = np.linalg.solve(state[1].transpose(0, 2, 1), state[0].transpose(0, 2, 1)).transpose(0, 2, 1)
         length = (f.PLANES[p][1]-f.PLANES[p][0])*1e-3
-        g = np.arccosh((transfer[:, 0, 0]+transfer[:, 1, 1])/2)/length
+        eigenvalues = np.linalg.eigvals(transfer)
+        g = np.log(eigenvalues[:, 0]/eigenvalues[:, 1])/(2*length)
         g = np.where(g.imag < 0, -g, g)
         z = f.Z0*np.sqrt(transfer[:, 0, 1]/transfer[:, 1, 0])*np.cosh(g*f.H/n*1e-3/2)
         z = np.where(z.real < 0, -z, z)
@@ -237,6 +241,17 @@ class DoubleStubControls(unittest.TestCase):
         np.testing.assert_allclose(measured, g, atol=1e-12, rtol=0)
         np.testing.assert_allclose(zc, z, atol=1e-12, rtol=0)
         self.assertLess(metrics['calibration_transfer_abs'], 2e-15)
+        with self.subTest('common field scale differs between line pairs'):
+            scales = np.array([1.00018-.00005j, .99982+.00005j])
+            for data in columns:
+                for p, scale in enumerate(scales):
+                    data['v'][p, 0] *= scale
+                    data['i'][p, 0] *= scale
+            measured, zc, metrics = calibration(columns, 4)
+            np.testing.assert_allclose(measured, g, atol=1e-12, rtol=0)
+            np.testing.assert_allclose(zc, z, atol=1e-12, rtol=0)
+            self.assertLess(metrics['calibration_spread_rel'], 2e-13)
+            self.assertAlmostEqual(metrics['calibration_transfer_abs'], np.max(abs(scales**2-1)), places=13)
         with self.assertRaises(ValueError):
             calibration([columns[0], columns[0]], 4)
 
