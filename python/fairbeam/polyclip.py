@@ -243,6 +243,28 @@ def _bounds(r: list):
     return x0, y0, x1, y1
 
 
+def _strip_chains(traps: list, eps: float) -> list:
+    """Join only full, positive-height ends, in sweep order. Each chain is x-monotone.
+    A split, a point contact or a gap starts a new chain, so holes stay open.
+    Index exact ends to avoid the pairwise search on fragmented artwork."""
+    chains = []
+    ends = {}
+    for t in traps:
+        xa, xb = t["xa"], t["xb"]
+        chain = ends.pop((xa, t["yba"], t["yta"]), None)
+        if chain is None:
+            lower = [[xa, t["yba"]]]
+            upper = [[xa, t["yta"]]] if t["yta"] - t["yba"] > eps else []
+            chain = lower, upper
+            chains.append(chain)
+        lower, upper = chain
+        lower.append([xb, t["ybb"]])
+        if t["ytb"] - t["ybb"] > eps:
+            upper.append([xb, t["ytb"]])
+            ends[xb, t["ybb"], t["ytb"]] = chain
+    return [lower + upper[::-1] for lower, upper in chains]
+
+
 def clip_polygons(A: list, B: list, mode: str, eps: float | None = None) -> list:
     """A op B for rings (any orientation; the rings of one operand are united): simple
     counter-clockwise polygons without holes as lists of [u, v], in a deterministic order."""
@@ -250,6 +272,8 @@ def clip_polygons(A: list, B: list, mode: str, eps: float | None = None) -> list
         eps = clip_tolerance([A, B])
     clean = lambda rings: [r for r in (normalise_ring(q, eps) for q in rings) if r is not None]  # noqa: E731
     traps = _trapezoids(clean(A), clean(B), mode, eps)
+    if len(traps) > MERGE_LIMIT:
+        return clean(_strip_chains(traps, eps))
     pieces = []
     for t in traps:
         r = [[t["xa"], t["yba"]], [t["xb"], t["ybb"]]]
@@ -281,26 +305,25 @@ def clip_polygons(A: list, B: list, mode: str, eps: float | None = None) -> list
                     last = y
         joined_sides.append(out)
     pieces = joined_sides
-    if len(pieces) <= MERGE_LIMIT:
-        box = [_bounds(r) for r in pieces]
-        changed = True
-        while changed:
-            changed = False
-            i = 0
-            while i < len(pieces):
-                j = i + 1
-                while j < len(pieces):
-                    a, b = box[i], box[j]
-                    touch = a[0] <= b[2] + eps and b[0] <= a[2] + eps and a[1] <= b[3] + eps and b[1] <= a[3] + eps
-                    joined = _join(pieces[i], pieces[j], eps) if touch else None
-                    if joined is not None:
-                        pieces[i] = joined
-                        box[i] = _bounds(joined)
-                        del pieces[j]
-                        del box[j]
-                        changed = True
-                        j = i + 1
-                    else:
-                        j += 1
-                i += 1
+    box = [_bounds(r) for r in pieces]
+    changed = True
+    while changed:
+        changed = False
+        i = 0
+        while i < len(pieces):
+            j = i + 1
+            while j < len(pieces):
+                a, b = box[i], box[j]
+                touch = a[0] <= b[2] + eps and b[0] <= a[2] + eps and a[1] <= b[3] + eps and b[1] <= a[3] + eps
+                joined = _join(pieces[i], pieces[j], eps) if touch else None
+                if joined is not None:
+                    pieces[i] = joined
+                    box[i] = _bounds(joined)
+                    del pieces[j]
+                    del box[j]
+                    changed = True
+                    j = i + 1
+                else:
+                    j += 1
+            i += 1
     return [r for r in (normalise_ring(q, eps) for q in pieces) if r is not None]

@@ -98,6 +98,17 @@ const simpleCcw = (r) => {
   assert.ok(holed.length >= 2, 'a hole splits its surround into simple polygons');
   near(area(holed), 91, 'square minus an inner square');
   holed.forEach(simpleCcw);
+  // Large fragmented sheet: join the two bands at each hole separately, preserving point contacts.
+  const holes = Array.from({ length: 100 }, (_, i) => {
+    const x = 2 + i * 4;
+    return [[x - 1, 2], [x, 1], [x + 1, 2], [x, 3]];
+  });
+  const tips = [[[400, 2], [401, 1], [401, 3]], [[401, 1], [402, 0], [402, 1]]];
+  const sheet = clipPolygons([sq(0, 0, 400, 4), ...tips], holes, 'subtract');
+  assert.equal(sheet.length, 301 + tips.length);
+  near(area(sheet), 1401.5, 'preserve the sheet and two tips');
+  sheet.forEach(simpleCcw);
+  assert.deepEqual(clipPolygons(sheet, holes, 'intersect'), []);
   const notch = clipPolygons([[[0, 0], [10, 0], [5, 8]]], [sq(4, -1, 6, 2)], 'subtract');
   assert.equal(notch.length, 1, 'a notch keeps one polygon');
   near(area(notch), 40 - 4, 'triangle minus a notch');
