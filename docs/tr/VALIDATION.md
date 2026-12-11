@@ -794,7 +794,21 @@ rezonans ve yüklü Q da bağımsız daha sıkı zaman kontrolüyle kaydedilir.
 İki ardışık mesh karşılaştırması ve ilan edilen bağımsız kontroller sabit
 sınırlarını sağlar; asimptotik yakınsama sırası iddia edilmez.
 
-Açık mikroşerit ve dielektrik rezonatör Q'su, hacimsel bakır kaybı, gerçek
+Dikdörtgen iletken levha karşılaştırması, TE101 ve TE102 frekanslarını ve
+yüksüz Q değerlerini üç mesh ve ayrı arka PEC destek kontrolleriyle kaydeder.
+5 GHz bakır yarı uzay karşılaştırması, duvar kaybı formülündeki yüzey
+empedansını sınar.
+Silindirik TE011 karşılaştırması, dielektrik ve iletken levha kayıplarının
+birlikte ölçümünü ayrı arka destek ve azimut kontrolleriyle kaydeder.
+
+6.2'nin kapalı kutudaki ve eş koşularla ölçülen açık mikroşeritteki dielektrik Q
+değerleri, ölçülen frekanslarda dağıtılmış hat referanslarıyla uyuşur. Özgün
+5 GHz frekans hedefleri açık kalır. Boyu ayrı hesaplanan açık mikroşerit
+5 GHz hedefini, ağ ve sınır kontrollerini sağlar. 6.4'ün yalnız iletken
+levha kayıplı modelinde frekans ve Q, ortak gözlem aralığındaki sınırları
+sağlar. Daha uzun azimut kaydı, kendi son penceresinde artık sınırını aşar.
+
+Açık dielektrik rezonatör Q'su, hacimsel bakır boşluk sönümü, gerçek
 kuplaj boşlukları ve ölçülmemiş harici/radyasyon Q payları kapsam dışında kalır.
 Örnek 6.7/6.8 yalnız hesap içerir. Kayıt fikstür PR'larını ve çoğaltma
 komutlarını bağlar; galeri modeli, üretilmiş paket veya kitap içeriği eklemez.
