@@ -1,6 +1,6 @@
 # Chapter 6: qualified resonator comparison scopes
 
-This record identifies examples by number and page and reports our own models, equations and measured results. No textbook text, figures, tables, solution steps or PDF excerpts are included. The accepted cohorts below used Fairbeam with unchanged bundled openEMS 0.37.0rc3 on Windows, run serially with each fixture's declared fixed thread count: four for 6.3; one for 6.1, 6.4 and 6.6. The separate radial-PMC calibration uses the isolated study SDK specified in its section. Frozen inputs, source snapshots and raw records remain outside Git.
+This record identifies examples by number and page and reports our own models, equations and measured results. No textbook text, figures, tables, solution steps or PDF excerpts are included. The dielectric and TEM circuit cohorts used the bundled openEMS 0.37.0rc3 on Windows and ran serially with four threads for 6.3 and one thread for 6.1, 6.4 and 6.6. The conducting-sheet and radial-PMC sections identify their study runtimes. Frozen inputs, source snapshots and raw records remain outside Git.
 
 Qualification is limited to the quantities and physical assumptions below. Each accepted cohort passes its independent target, both successive mesh-change limits, independent controls, excitation completion, confirmed native stopping criterion, probe quality and source/runtime/input/data identities. These are finite sampled agreement scopes; no asymptotic order, complete practical design or unmeasured loss partition is asserted.
 
@@ -14,6 +14,7 @@ Its results do not change the qualification of any bundled runtime below.
 |---|---|---|---|
 | 6.1 / 280 | Ideal axisymmetric half-wave PTFE-filled TEM, opaque PEC backing, PMC open ends; dielectric-loss frequency and unloaded Q | 4.999940440 GHz / Q=2506.838519 | [PR #76](https://github.com/ismailakdag/fairbeam/pull/76), [PR #77](https://github.com/ismailakdag/fairbeam/pull/77) |
 | 6.3 / 287 | Closed homogeneous PEC rectangular cavity, TE101 and TE102; dielectric-loss frequency and unloaded Q | 4.997516601 / 4.997517431 GHz; Q=2502.413526 / 2505.063655 | [PR #82](https://github.com/ismailakdag/fairbeam/pull/82) |
+| 6.3 / 287 | Closed rectangular TE101 and TE102 cavities with a conducting-sheet wall model, frequency and unloaded Q | 4.997372318 / 4.997415713 GHz, Q=8401.281230 / 11883.770548 | [Rectangular fixture](https://github.com/ismailakdag/fairbeam/pull/82) |
 | 6.4 / 292 | Closed axisymmetric PEC cylindrical TE011 cavity; dielectric-loss frequency and unloaded Q | 4.997385661 GHz / Q=2481.651487 | [PR #83](https://github.com/ismailakdag/fairbeam/pull/83) |
 | 6.6 / 302 | Our homogeneous PEC/PMC conductive-TEM circuit dual, mapped shunt L; complex reflection, loaded resonance and Q | Critical coupling: 4.920224440 GHz / Qloaded=310.525508 | [PR #87](https://github.com/ismailakdag/fairbeam/pull/87) |
 
@@ -50,6 +51,162 @@ The 6.3/6.4 Q reference accounts for the constant conductivity at measured frequ
 | 6.4 TE011 | 0.024653 / 0.016005 | 1.081888 / 0.210764 | Doubled backing and azimuth: 0 / 0% |
 
 Frozen target frequency/Q limits are 0.2%/3%, both successive mesh limits 0.05%/2%, and independent-control limits 0.02%/1%. The 6.1 Q mesh change grows at the final refinement; qualification uses both declared finite limits, not a claimed convergence order. Native requested stops are -80 dB for 6.1 and -70 dB for 6.3/6.4. The native FAST ENERGY proxy is EPS0*sum(V^2)+MU0*sum(I^2), not a physical stored-energy volume integral. All source, sampling, pole-window, proxy residual/uncertainty/span/agreement and native-header checks must pass.
+
+## Rectangular conducting-sheet decay for 6.3
+
+The closed cavity uses the dimensions and modes defined above. The separate conducting-sheet model represents the six copper faces with 35 µm sheets and PEC backing. Its sheet conductivity is `σ/4`, where `σ = 5.8 × 10⁷ S/m`. The wall-loss reference evaluates `R_s = sqrt(π f μ₀ / σ)` and `Q_c = 2 π f μ₀ / (R_s ρ)` at the measured frequency. The magnetic surface-to-volume ratio `ρ` is `4 k_x²/(a k²) + 2/b + 4 k_z²/(d k²)` with `k² = k_x² + k_z²`. Direct quadrature of the magnetic volume and tangential fields on all six walls gives the same ratio.
+
+| Mode | Mesh | Backing cells | Native cells | Frequency (GHz) | Q from probe decays | Analytical Q |
+|---|---:|---:|---:|---:|---:|---:|
+| TE101 | 18 | 1 | 19,404 | 4.994669187 | 8410.130965 | 8398.357856 |
+| TE101 | 22 | 1 | 33,150 | 4.996386032 | 8404.181308 | 8399.801139 |
+| TE101 | 26 | 1 | 52,200 | 4.997372318 | 8401.281230 | 8400.630158 |
+| TE101 | 22 | 2 | 40,068 | 4.996386032 | 8404.181308 | 8399.801139 |
+| TE102 | 18 | 1 | 34,398 | 4.994721738 | 11887.512338 | 11888.154829 |
+| TE102 | 22 | 1 | 59,925 | 4.996433720 | 11884.956739 | 11890.192036 |
+| TE102 | 26 | 1 | 94,105 | 4.997415713 | 11883.770548 | 11891.360421 |
+| TE102 | 22 | 2 | 70,119 | 4.996433720 | 11884.956739 | 11890.192036 |
+
+| Mode | Successive frequency differences | Successive Q differences | Backing frequency / Q differences |
+|---|---:|---:|---:|
+| TE101 | 0.034374% / 0.019740% | 0.070744% / 0.034508% | 0 / 0% |
+| TE102 | 0.034276% / 0.019654% | 0.021498% / 0.009981% | 0 / 0% |
+
+All eight managed CUDA decays ran serially with four host threads and stopped naturally at the −70 dB threshold. At mesh 18, both probes for each mode were bit-for-bit equal over the shared clock interval of the CPU and CUDA runs. At mesh 22, both modes' full voltage traces were bit-for-bit equal when the backing depth increased from one to two cells. The recorded analysis fits both probes over three fixed post-source windows and three later windows. A separate fit to the native energy proxy checks the damping over its −10 to −60 dB interval. The frequency and Q target limits are 0.2% and 3%, the successive mesh limits are 0.05% and 2%, and the backing limits are 0.02% and 1%. The finest Q errors are 0.007750% and 0.063827%. The measured Q is specific to this conducting-sheet surrogate.
+
+### Conducting-sheet reproduction
+
+Use the [recorded Fairbeam source](https://github.com/ismailakdag/fairbeam/tree/0b987b680fe908c57537ee657043ca1a5cc80963). The measured GPU runtime reports `v0.37.0-beta1+gpu` and the CUDA backend. Its loaded openEMS.dll SHA-256 is `8cb7ab5bc24bcdec87aef0928647cc383f764ff4cb1c349bab38e2d5527e7334`. From `python/`, in an environment with the matching native bindings, save the recipe as `D:/study/rectangular_sheet.py` and use new output directories. Run the cases serially. The fields use an 8 µs numerical cap and the native −70 dB condition.
+
+```powershell
+$gpuRuntime = 'D:/fairbeam/gpu-runtime'
+$sdk = Join-Path $gpuRuntime 'openEMS'
+$python = Join-Path $gpuRuntime 'venv/Scripts/python.exe'
+$env:OPENEMS_INSTALL_PATH = $sdk
+$env:CSXCAD_INSTALL_PATH = $sdk
+$env:PATH = "$sdk;$env:PATH"
+$env:PYTHONPATH = (Get-Location).Path
+$study = 'D:/study/rectangular-sheet'
+foreach ($mode in 1, 2) {
+    foreach ($mesh in 18, 22, 26) {
+        $case = Join-Path $study "m$mode-n$mesh-wall1"
+        & $python D:/study/rectangular_sheet.py $case --mode $mode --mesh $mesh
+        if ($LASTEXITCODE -ne 0) { throw 'The decay measurement failed.' }
+    }
+    $case = Join-Path $study "m$mode-n22-wall2"
+    & $python D:/study/rectangular_sheet.py $case --mode $mode --mesh 22 --backing 2
+    if ($LASTEXITCODE -ne 0) { throw 'The backing comparison failed.' }
+}
+```
+
+Add `--read` to replay a completed directory from the retained raw probes and energy samples. Add `--engine cpu` in the matching bundled CPU environment to reproduce a same-mesh exact-stop control. The default GPU case uses natural stopping on the managed CUDA backend.
+
+```python
+"""Acquire or replay a rectangular-cavity copper-sheet decay with Fairbeam."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from tests import rectangular_cavity_fixture as fixture
+
+
+def acquire(out, mode, mesh, backing, engine):
+    out.mkdir(parents=True, exist_ok=False)
+    sim, meta = fixture.build(mesh, mode, 'copper_sheet', backing, 8e-6)
+    sim.fdtd.Write2XML(str(out/'input.xml'))
+    sim.run(str(out/'raw'), threads=4, engine=engine, exact=(engine=='cpu'),
+            echo=True, dump_statistics=True)
+    (out/'run.json').write_text(json.dumps(dict(run=sim.run_stats, meta=meta), indent=2)+'\n',
+                                encoding='utf-8')
+
+
+def replay(out, mode, mesh, backing):
+    state = json.loads((out/'run.json').read_text(encoding='utf-8'))
+    run, meta = state['run'], state['meta']
+    _, expected = fixture.build(mesh, mode, 'copper_sheet', backing, 8e-6)
+    if any(meta[key]!=value for key,value in json.loads(json.dumps(expected)).items()):
+        raise ValueError('The recorded cavity parameters differ from the requested model')
+    cells, dt, steps, duration, _ = np.loadtxt(out/'raw/openEMS_stats.txt', comments='%')[:5]
+    threshold = run.get('final_energy_db',run.get('final_energy_bound_db'))
+    if (not np.isfinite((cells,dt,steps,duration)).all() or dt<=0
+            or cells!=meta['native_cells'] or run['grid']!=meta['native_lines'] or run['threads']!=4
+            or abs(dt/meta['declared_dt_s']-1)>1e-8 or abs(duration-steps*dt)>2*dt
+            or steps!=run['timesteps'] or not 0<steps<meta['max_timesteps']
+            or not run['converged'] or run['hit_timestep_limit'] or threshold is None or not np.isfinite(threshold)
+            or threshold>fixture.END_DB or duration<=meta['source_duration_s']):
+        raise ValueError('The native grid, source, clock or natural stop failed')
+
+    traces = [np.loadtxt(out/'raw'/f'u{probe}',comments='%') for probe in (0,1)]
+    t = traces[0][:,0]
+    np.testing.assert_array_equal(t,traces[1][:,0])
+    stride = meta['probe_stride_steps']*dt
+    if (len(t)<100 or not np.isfinite(traces).all() or not np.all(np.diff(t)>0)
+            or t[-1]>duration+2*dt
+            or abs((t[-1]-t[0])/((len(t)-1)*stride)-1)>1e-7):
+        raise ValueError('The two probe clocks are inconsistent')
+    windows = [*fixture.WINDOWS, *((a*duration,(a+.08)*duration) for a in (.25,.5,.75))]
+    poles = []
+    for trace in traces:
+        for lo, hi in windows:
+            if t[0]>lo or t[-1]<hi-stride:
+                raise ValueError('An expected probe window is missing')
+            window = (lo<=t)&(t<hi)
+            poles.append(fixture.pole(t[window],trace[window,1]))
+    if any(pole['q'] is None for pole in poles):
+        raise ValueError('An extracted pole does not decay')
+    freqs = np.asarray([pole['f_hz'] for pole in poles]).reshape(2,len(windows))
+    qualities = np.asarray([pole['q'] for pole in poles]).reshape(2,len(windows))
+    f, q = float(freqs.mean()), float(qualities.mean())
+    target = fixture.reference(mode,'copper_sheet',f)['q_unloaded']
+    errors = dict(f_target=abs(f/fixture.F0-1),q_target=abs(q/target-1),
+        f_probe=float(np.max(abs(freqs[0]-freqs[1]))/fixture.F0),
+        f_window=float(np.max(np.ptp(freqs,axis=1))/fixture.F0),
+        q_probe=float(np.max(abs(qualities[0]/qualities[1]-1))),
+        q_window=float(np.max(np.ptp(qualities,axis=1))/q),
+        residual=max(pole['relative_residual'] for pole in poles))
+
+    values = np.loadtxt(out/'raw/openEMS_run_stats.txt',comments='%',ndmin=2)
+    if (values.shape[1]!=4 or not np.isfinite(values).all() or np.any(values[:,3]<=0)
+            or np.any(np.diff(values[:,1])<=0) or np.any(values[:,1]>steps)):
+        raise ValueError('Invalid independent energy-proxy samples')
+    interval = int(1/(2*meta['f_max_hz']*dt))
+    times = np.floor(values[:,1]/interval)*interval*dt
+    db = 10*np.log10(values[:,3]/values[:,3].max())
+    keep = (times>fixture.WINDOWS[0][0])&(db>=-60)&(db<=-10)
+    energy = fixture.energy_decay(times[keep],values[keep,3],f,phase_corrected=True)
+    errors.update(energy_log_rms=energy['log_rms'],energy_uncertainty=energy['q_rel_95_uncertainty'],
+                  energy_agreement=abs(energy['q']/q-1))
+    return dict(f_hz=f,q=q,analytic_q=target,errors=errors,energy_proxy_q=energy['q'],
+        passes_one_decay=all(value<=fixture.GATES[key] for key,value in errors.items())
+        and energy['fitted_span_db']>=fixture.GATES['energy_span_db'])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('out',type=Path)
+    parser.add_argument('--mode',type=int,choices=fixture.MODES,required=True)
+    parser.add_argument('--mesh',type=int,choices=fixture.MESHES,required=True)
+    parser.add_argument('--backing',type=int,choices=(1,2),default=1)
+    parser.add_argument('--engine',choices=('cpu','gpu'),default='gpu')
+    parser.add_argument('--read',action='store_true')
+    args = parser.parse_args()
+    out = args.out.resolve()
+    if out.is_relative_to(Path(fixture.__file__).resolve().parents[2]):
+        parser.error('Use output directories outside the checkout')
+    if not args.read:
+        acquire(out,args.mode,args.mesh,args.backing,args.engine)
+    result = replay(out,args.mode,args.mesh,args.backing)
+    print(json.dumps(result,indent=2,allow_nan=False))
+
+
+if __name__=='__main__':
+    main()
+```
+
+Compare the `f_hz` and `q` values between successive meshes and between the two mesh-22 backing counts. Each individual decay must also pass its target, probe, source, stop and independent energy checks.
 
 ## Coupled circuit: spatial and temporal controls
 
@@ -120,8 +277,8 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 ## Exclusions and deferred work
 
 - 6.2 / 283: open microstrip and boxed controls remain unqualified. The three approved long boxed refinements are now complete: all four boxed meshes/controls reach their -70 dB stop, and both successive mesh comparisons and the independent air-clearance control pass their frozen limits. The fine result is 4.949102662 GHz / Q=2837.276121; its 1.017947% frequency error exceeds the unchanged 1% target. Passing acquisition and mesh controls does not qualify target agreement. See [PR #81](https://github.com/ismailakdag/fairbeam/pull/81) for the complete before/after table, fixed extraction windows and separate late-window diagnostic.
-- 6.5 / 297: the original open dielectric-resonator cohort has small core-mesh/azimuth changes but clearance/PML Q changes of 4.878555%/6.610318%, beyond its 2% limit. Subsequent opt-in air-grid diagnostics do not establish full-domain convergence; independent boundary-Q controls still fail. Fixed-thickness PML subdivision also changes the native default grading profile, so it does not isolate fixed-profile mesh error. A unique PML/air-grid cause is not established, and an exact open-reference or radiation/dielectric-Q partition remains unqualified. See [PR #86](https://github.com/ismailakdag/fairbeam/pull/86), [PR #336](https://github.com/ismailakdag/fairbeam/pull/336) and [PR #348](https://github.com/ismailakdag/fairbeam/pull/348).
-- Bulk-copper loss, conducting-sheet accuracy and external/radiation/unloaded-Q partitions beyond the listed dielectric scopes remain unqualified. Some full-decay forecasts exceed 30 minutes; no cap or approximate sheet result substitutes for qualification.
+- 6.5 / 297. The earlier open dielectric-resonator cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. The later fixed-profile cylindrical PML correction reduced the independent 30 to 40 mm clearance Q change from 4.699046% to 0.070904%. That boundary control passes its 2% limit. The radiating resonator still lacks an exact open reference and a physical radiation/dielectric-Q partition. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348) and [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
+- Bulk-copper conductor loss and external/radiation-Q partitions require separate measurements. The conducting-sheet comparison covers its declared wall model.
 - 6.7 / 308 and 6.8 / 311 are symbolic perturbation/calculation examples without a specified numerical geometry; no new FDTD is required.
 - Physical microstrip coupling, substrate/gap fringing, practical feeds and arbitrary Designer measurements are outside 6.6's declared circuit scope.
 

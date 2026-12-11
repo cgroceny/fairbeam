@@ -790,6 +790,9 @@ rezonans ve yüklü Q da bağımsız daha sıkı zaman kontrolüyle kaydedilir.
 İki ardışık mesh karşılaştırması ve ilan edilen bağımsız kontroller sabit
 sınırlarını sağlar; asimptotik yakınsama sırası iddia edilmez.
 
+Dikdörtgen iletken levha karşılaştırması, TE101 ve TE102 frekanslarını ve
+yüksüz Q değerlerini üç mesh ve ayrı arka PEC destek kontrolleriyle kaydeder.
+
 Açık mikroşerit ve dielektrik rezonatör Q'su, hacimsel bakır kaybı, gerçek
 kuplaj boşlukları ve ölçülmemiş harici/radyasyon Q payları kapsam dışında kalır.
 Örnek 6.7/6.8 yalnız hesap içerir. Kayıt fikstür PR'larını ve çoğaltma

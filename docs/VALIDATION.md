@@ -1181,6 +1181,9 @@ declared mapped TEM circuit dual (6.6), including an independent stricter-time
 control. Both successive mesh comparisons and each declared independent control
 pass their frozen limits; no asymptotic convergence order is claimed.
 
+The rectangular conducting-sheet comparison also records TE101 and TE102
+frequency and unloaded Q on three meshes with separate doubled-backing checks.
+
 Open microstrip and dielectric-resonator Q, bulk-copper loss, practical coupling
 gaps and unmeasured external/radiation-Q partitions remain excluded. Examples
 6.7/6.8 are calculation-only. The record links the fixture PRs and reproduction
