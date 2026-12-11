@@ -59,6 +59,14 @@ class DirectCavityPole(unittest.TestCase):
         result = decay.damped_pole(t, y)
         self.assertGreater(result["relative_residual"], GATES["residual"])
 
+    def test_gaps_across_window_edges_are_rejected_before_fitting(self):
+        t = np.arange(500) * 22e-12
+        voltage = np.exp(-2e6 * t) * np.cos(2 * np.pi * 5e9 * t)
+        for edge in (5e-9, 10e-9):
+            keep = np.abs(t - edge) > .5e-9
+            with self.subTest(edge=edge), self.assertRaisesRegex(ValueError, "Incomplete"):
+                decay.compare_window(t[keep], [voltage[keep]], 5e-9, 10e-9)
+
     def test_missing_and_invalid_samples_are_rejected(self):
         t = np.arange(500)*22e-12
         y = np.cos(2*np.pi*5e9*t)

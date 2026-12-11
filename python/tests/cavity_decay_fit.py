@@ -82,6 +82,10 @@ def compare_window(time, probes, start_s, end_s):
     stride = (time[-1]-time[0])/(len(time)-1)
     if time[0] > start_s or time[-1] < end_s-stride:
         raise ValueError("Incomplete decay window")
+    # Check before slicing. A gap crossing either boundary can leave a
+    # uniformly spaced subset that passes the pole estimator's clock check.
+    if np.any(np.abs(np.diff(time) / stride - 1) > .01):
+        raise ValueError("Incomplete decay window or nonuniform field clock")
     selected = (time>=start_s)&(time<end_s)
     return [
         dict(probe=index, ar2=ar2_pole(time[selected], values[selected]),
