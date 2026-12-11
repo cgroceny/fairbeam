@@ -94,7 +94,11 @@ A separate n6 model extends the outer cross section through the two internal joi
 
 The ring hybrid's n6 four-source cohort reaches −100 dB. At 3 GHz its output magnitudes for input 1 are 0.707096 and 0.707074 and the magnitude of the relative phase is 179.998 degrees. Across the band the complex S and relative-phase target errors are 0.102543 and 3.759227 degrees. The n4-to-n6 complex S change is 0.026616 against 0.0025. The maximum magnitude-only target difference at n6 is 0.025536, above the 0.005 complex S target limit by itself. A fixed-clock n4 CPU and CUDA capture agrees at stored precision on every field probe.
 
-The first n8 source reaches the 9 ns cap at 609,901 updates. Native energy drops to −75.65 dB before rising to −24.16 dB in the last emitted sample. The final-window RMS of all terminal voltage and current probes stays within 6.81e-5 and 4.57e-5 of the respective peak amplitudes. Truncating at 5.75 ns changes the voltage and current spectra by at most 1.06e-4 and 8.63e-5 of their respective largest amplitudes. The owned acquisition stops during readout after the native time cap and retains the raw records. This diagnostic leaves the fine ring energy gate open. [Ring hybrid fixture](https://github.com/ismailakdag/fairbeam/pull/155)
+The n4 reduced-step and enlarged-boundary controls each reach −100 dB. Their complex S changes are 0.00002672 and 0.00002943, and their relative-phase changes are 0.003433 and 0.002549 degrees. Doubling the azimuth grid changes S by 0.023472 and relative phase by 0.310397 degrees. Its four sources reach the 9 ns cap between −83.80 and −79.12 dB. The 18 ns control changes S by 0.00007484 and relative phase by 0.012721 degrees. Its four sources reach the cap between −103.96 and −103.39 dB against the requested −110 dB. The S/phase control limits are 0.001 and 0.1 degrees.
+
+For the first n8 source, the 0.0147565 ps and 0.0103296 ps clocks reach the same 9 ns cap at 609,901 and 871,287 updates. Native energy drops to −75.65 and −77.48 dB before rising to −24.16 and −27.68 dB in the last emitted samples. The respective late-window peak-normalized terminal RMS values are at most 6.81e-5 and 3.47e-5 for voltage, and 4.57e-5 and 3.26e-5 for current. Truncating both records at 5.75 ns changes either voltage spectrum by at most 1.07e-4 and either current spectrum by at most 8.82e-5 of its largest amplitude. At 3 GHz the reduced clock scales both raw spectra by 1.41996 with a common 0.00238-degree phase shift. Removing the fitted common scalar at each frequency leaves cross-clock residuals of 4.56e-6 for voltage and 1.68e-6 for current. The original owned readout stops after the field cap and retains all raw records. The reduced-clock readout closes normally. The fine ring energy and full-matrix checks remain open.
+
+Two 49,815-cell isolated straight radial feed sectors reach −100 dB from the inward and outward source locations. Across two current contours and two plane pairs, their 3 GHz phase constant differs from the homogeneous TEM reference by 3.370%–6.653%. The sector has radial PML, azimuthal PMC, vertical PEC and the original n4 step. This is a separate feed diagnostic from the four-column ring result. [Ring hybrid fixture](https://github.com/ismailakdag/fairbeam/pull/155)
 
 ## Fine-grid reproduction
 
@@ -107,7 +111,7 @@ Run the test modules from the `python/` directory of the fixture source, using t
 | 7.5 | [Branch-line fixture source](https://github.com/ismailakdag/fairbeam/tree/015154e88bde5f59b74a785997021a49b750c617) | Run the planned n6 and n8 hybrid inputs at 24 ns and CFL factor 0.7. |
 | 7.7 | [Coupled-stripline fixture source](https://github.com/ismailakdag/fairbeam/tree/934b2365587edb8f91cf0e4938d7dfd5090ba25b) | Fold the n6 transverse grid at y=0. For the even mode use the same first positive grid line and its mirror as the two edge lines. |
 | 7.8 | [Three-section fixture source](https://github.com/ismailakdag/fairbeam/tree/903a489022b20fd63195d7bdcde8135ae9e81735) | Use the planned n8 and n10 meshes. For the n6 time control keep its clock and set the cap to 15 ns with a −110 dB stop. |
-| 7.9 | [Ring fixture source](https://github.com/ismailakdag/fairbeam/tree/f0016d68311c7e435d20fc09eff8cf9d10e3e0fe) | Use the original n6 and n8 cylindrical inputs with a 9 ns cap. The n4 controls keep the declared separate boundary, angle, time and clock settings. |
+| 7.9 | [Ring fixture source](https://github.com/ismailakdag/fairbeam/tree/f0016d68311c7e435d20fc09eff8cf9d10e3e0fe) | Use the original n6 and n8 cylindrical inputs with a 9 ns cap. The n4 controls keep the declared separate boundary, angle, time and clock settings. Repeat the first n8 source at CFL factors 0.50 and 0.35. |
 
 To repeat one fine four-aperture matrix, save the following as `four_aperture_n128.py` outside the checkout. Put the pinned fixture's `python/` directory first on `PYTHONPATH`. The program saves each native port waveform and writes the lowest directivity over the fixture's predeclared window.
 
@@ -147,3 +151,29 @@ np.savez_compressed(root / 'matrix.npz', frequency_hz=fixture.FREQUENCIES, s=s)
 ```
 
 The source and native energy receipts remain distinct from the numerical comparison. Check each port's stored timestep and native stop before replaying its mesh transition. The comparison computes diagnostic errors against the existing fixture thresholds.
+
+To repeat the paired n8 ring source on the same CUDA environment, run the following from the pinned ring fixture's `python/` directory. Use `C:/study/ring-n8-pair` as a fresh output directory. Both controls use the fixture's native conductor and stability limits.
+
+```python
+from pathlib import Path
+
+from tests import ring_hybrid_fixture as fixture
+
+root = Path('C:/study/ring-n8-pair')
+root.mkdir(parents=True, exist_ok=False)
+for control in ('ordinary', 'dt'):
+    case = root / control
+    case.mkdir()
+    sim, model = fixture.build(8, 1, control=control)
+    sim.fdtd.Write2XML(str(case / 'input.xml'))
+    operator, _ = fixture.build(8, 1, control=control)
+    operator.fdtd.SetTimeStep(0.)
+    operator.fdtd.Write2XML(str(case / 'operator-input.xml'))
+    setup = operator.run(str(case / 'operator'), threads=4, exact=False, setup_only=True)
+    assert setup['grid'] == model['reported_grid_lines']
+    assert setup['energy_trace'] == [] and 'timesteps' not in setup
+    assert fixture.conductor_usage(operator) == [True] * 5
+    assert 0 < model['declared_dt_s'] <= fixture.NATIVE_STEP_RATIO_MAX * setup['timestep_s']
+    sim.run(str(case / 'raw'), engine='gpu', threads=4, echo=True, dump_statistics=True)
+    print(control, model['declared_dt_s'], sim.run_stats)
+```
