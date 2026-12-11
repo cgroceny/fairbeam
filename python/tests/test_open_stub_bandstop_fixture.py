@@ -319,6 +319,36 @@ class OpenStubTests(unittest.TestCase):
         for r,d in ((0,1),(1,2),(np.nan,3)):
             with self.assertRaises(ValueError):f.wire_impedance(r,d)
 
+    def test_axial_pec_control_adds_only_through_wire_edges(self):
+        with self.assertRaisesRegex(ValueError, 'straight through line'):
+            f.build(1, 1, kind='filter', control='axial-pec')
+        for mesh, expected_count in ((0, 28), (1, 32)):
+            with self.subTest(mesh=mesh), tempfile.TemporaryDirectory() as tmp:
+                baseline, _, meta = f.build(mesh, 1, kind='through')
+                candidate, _, closure_meta = f.build(mesh, 1, kind='through', control='axial-pec')
+                self.assertNotIn(f.AXIAL_PEC_NAME, meta['required_properties'])
+                self.assertIn(f.AXIAL_PEC_NAME, closure_meta['required_properties'])
+                closure = next(prop for prop in candidate.csx.GetAllProperties() if prop.GetName() == f.AXIAL_PEC_NAME)
+                segments = closure.GetAllPrimitives()
+                self.assertEqual(len(segments), expected_count)
+                x = meta['mesh_mm']['x']
+                for segment in segments:
+                    start, stop = segment.GetStart(), segment.GetStop()
+                    np.testing.assert_array_equal([start[0], stop[0]], [x[8], x[-9]])
+                    np.testing.assert_array_equal(start[1:], stop[1:])
+                roots = []
+                for model in (baseline, candidate):
+                    path = Path(tmp)/'through.xml'
+                    model.fdtd.Write2XML(str(path))
+                    roots.append(ET.parse(path).getroot())
+                ordinary, closed = roots
+                properties = closed.find('./ContinuousStructure/Properties')
+                extra = properties.find(f"Metal[@Name='{f.AXIAL_PEC_NAME}']")
+                self.assertIsNotNone(extra)
+                properties.remove(extra)
+                canonical = [ET.canonicalize(ET.tostring(root), strip_text=True) for root in (closed, ordinary)]
+                self.assertEqual(*canonical)
+
     def test_single_balanced_gap_sources_and_loads_are_preserved(self):
         for source in (1,2):
             sim,ports,meta=f.build(0,source)

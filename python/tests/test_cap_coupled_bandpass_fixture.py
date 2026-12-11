@@ -349,6 +349,29 @@ class CapCoupledTests(unittest.TestCase):
             np.testing.assert_allclose(bounds,np.broadcast_to(bounds[0],(4,6)),atol=1e-10,rtol=0)
             self.assertTrue(np.all(np.diff(counts)>0))
 
+    def test_axial_n0_refines_only_the_order_four_interior_x_grid(self):
+        ordinary=f.build(0,1,order=4)[2]
+        refined=f.build(0,1,control=f.AXIAL_N0_CONTROL,order=4)[2]
+        x=np.asarray(ordinary['mesh_mm']['x'])
+        fine=np.asarray(refined['mesh_mm']['x'])
+        self.assertGreater(len(fine),len(x))
+        self.assertLessEqual(float(np.max(np.diff(fine[8:-8]))),1.2+1e-12)
+        np.testing.assert_array_equal(fine[:9],x[:9])
+        np.testing.assert_array_equal(fine[-9:],x[-9:])
+        for axis in ('y','z'):
+            self.assertEqual(refined['mesh_mm'][axis],ordinary['mesh_mm'][axis])
+        for key in ('dimensions','declared_dt_s','elements','feeds','plane_mm'):
+            self.assertEqual(refined[key],ordinary[key])
+        self.assertEqual(refined['cap_s'],230e-9)
+        self.assertEqual(refined['end_db'],-110.)
+        for kind in ('through','element'):
+            control=f.build(0,1,kind=kind,control=f.AXIAL_N0_CONTROL,order=4)[2]
+            self.assertEqual(control['cap_s'],ordinary['cap_s'])
+            self.assertEqual(control['end_db'],ordinary['end_db'])
+        for n,order in ((0,3),(1,4)):
+            with self.assertRaisesRegex(ValueError,'requires order 4 and mesh 0'):
+                f.mesh_lines(n,control=f.AXIAL_N0_CONTROL,order=order)
+
     def test_lumped_mapping_is_geometric_and_xml_matches_the_record(self):
         for order in f.ORDERS:
             for kind,count in (('through',0),('element',1),('filter',order+1)):

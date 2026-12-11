@@ -757,7 +757,8 @@ class Simulation:
             self.run_stats = {}
             raise RuntimeError("openEMS reported non-finite linear energy; numerical run failed.\n"
                                + bad_energy)
-        stats = _parse_log(text, self.end_criteria_db, self.max_timesteps)
+        stats = _parse_log(text, self.end_criteria_db, self.max_timesteps,
+                           gaussian=self.excitation["type"] == "gaussian")
         if stats.get("timestep_s") and self.excitation["type"] == "gaussian-derivative":
             # openEMS reports a custom excitation as max-timesteps long; the pulse itself is shorter.
             # A run cannot converge before it has ended (lib/run.ts names this cause).
@@ -1612,6 +1613,7 @@ _RE = {
     "energy": re.compile(r"Timestep:\s+(\d+).*?Energy: ~\s*([\d.e+-]+) \(-\s*([\d.]+)dB\)"),
     "nyquist": re.compile(r"Nyquist rate: (\d+) timesteps @([\d.e+]+) Hz"),
     "dt": re.compile(r"FDTD timestep is: ([\d.e+-]+) s"),
+    "excitation_length": re.compile(r"Excitation signal length is: ([1-9]\d*) timesteps\b"),
 }
 
 
@@ -1672,7 +1674,7 @@ def _nonfinite_energy(text: str) -> str | None:
     return match.group(0).strip() if match else None
 
 
-def _parse_log(text: str, end_db: float, max_timesteps: int | None = None) -> dict:
+def _parse_log(text: str, end_db: float, max_timesteps: int | None = None, *, gaussian: bool = False) -> dict:
     """Run statistics from openEMS' captured output.
 
     Convergence is decided from the timestep count, not from the log text: a run can only stop
@@ -1694,6 +1696,8 @@ def _parse_log(text: str, end_db: float, max_timesteps: int | None = None) -> di
         s["speed_mcells_s"] = float(m.group(1))
     if m := _RE["dt"].search(text):
         s["timestep_s"] = float(m.group(1))
+    if gaussian and (m := _RE["excitation_length"].search(text)):
+        s["excitation_timesteps"] = int(m.group(1))
     energy = [(int(a), -float(c)) for a, _b, c in _RE["energy"].findall(text)]
     s["energy_trace"] = [{"timestep": a, "db": b} for a, b in energy]
     ts = s.get("timesteps")

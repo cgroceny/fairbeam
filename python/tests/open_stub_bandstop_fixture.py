@@ -26,8 +26,9 @@ FREQUENCIES = np.linspace(1.5e9, 2.5e9, 401)
 MESHES, KINDS, LOSSES = (0, 1, 2, 3), ('through', 'filter'), ('pec',)
 SPACING_MM = {0: .45, 1: .35, 2: .25, 3: .175}
 STUDY_CONTROLS = ('time', 'dt', 'boundary', 'plane', 'source')
-DIAGNOSTIC_CONTROLS = ()
-CONTROLS = ('ordinary', *STUDY_CONTROLS)
+DIAGNOSTIC_CONTROLS = ('axial-pec',)
+CONTROLS = ('ordinary', *STUDY_CONTROLS, *DIAGNOSTIC_CONTROLS)
+AXIAL_PEC_NAME = 'Axial PEC continuity control'
 CAP_S, END_DB, THREADS, OVERSAMPLING = 32e-9, -80., 4, 4
 MARKER = 'FAIRBEAM-OPEN-STUB-BANDSTOP-PROPAGATION-BEGIN'
 LIMITS = dict(s_abs=.02, phase_deg=2., mesh_s_abs=.005, mesh_phase_deg=.5,
@@ -64,6 +65,24 @@ def dimensions():
         junctions_mm=(np.arange(3)*quarter).tolist(), stub_length_mm=float(quarter),
         metal='PEC cylinders', medium='air',
         length_definition='Stub centerline from main-line axis to open end; finite T junction excluded from ideal circuit')
+
+
+def axial_pec_nodes(y, z, centre):
+    """Find nodes on a transverse PEC edge whose axial midpoint falls outside the wire."""
+    radius_squared = MAIN_RADIUS_MM**2
+    # Include nodes on the closed disk despite coordinate rounding.
+    limit = radius_squared * (1 + 16 * np.finfo(float).eps)
+    mid_y = (y[:-1] + y[1:]) / 2
+    mid_z = (z[:-1] + z[1:]) / 2
+    y_edges = mid_y[None, :]**2 + (z[:, None] - centre)**2 <= limit
+    z_edges = y[None, :]**2 + (mid_z[:, None] - centre)**2 <= limit
+    axial_edges = y[None, :]**2 + (z[:, None] - centre)**2 <= limit
+    connected = np.zeros_like(axial_edges)
+    connected[:, :-1] |= y_edges
+    connected[:, 1:] |= y_edges
+    connected[:-1, :] |= z_edges
+    connected[1:, :] |= z_edges
+    return np.argwhere(connected & ~axial_edges)
 
 
 def reference(freq=FREQUENCIES, kind='filter', plane_mm=12., loss='pec'):
@@ -171,6 +190,8 @@ class OpenStubSimulation(Simulation):
 def build(n, port, kind='filter', loss='pec', control='ordinary', cap_s=None):
     if isinstance(port, bool) or port not in (1, 2) or kind not in KINDS or loss != 'pec':
         raise ValueError('declared source, kind and lossless case required')
+    if control == 'axial-pec' and kind != 'through':
+        raise ValueError('axial PEC continuity requires a straight through line')
     x,y,z = mesh_lines(n, control); grid = [len(a) for a in (x,y,z)]
     cells = int(np.prod(grid))
     if cells > 5_000_000: raise ValueError('allocation exceeds five million cells')
@@ -237,6 +258,13 @@ def build(n, port, kind='filter', loss='pec', control='ordinary', cap_s=None):
                 sim.csx.AddProbe(name,p_type=1,norm_dir=0,weight=direction).AddBox(
                     [sx,mid_y[lo],mid_z[zl]],[sx,mid_y[hi],mid_z[zh]])
                 indices[name] = [[ix+j-1,lo,zl],[ix+j-1,hi,zh]]
+    if control == 'axial-pec':
+        closure = sim.metal(AXIAL_PEC_NAME)
+        closure.SetColor((128, 128, 128), alpha=255)
+        solids.append(AXIAL_PEC_NAME)
+        for centre in actual_centres:
+            for iz, iy in axial_pec_nodes(y, z, centre):
+                closure.AddBox([x[8], y[iy], z[iz]], [x[-9], y[iy], z[iz]], priority=9)
     for prop in sim.csx.GetAllProperties():prop.SetColor((128,128,128),alpha=prop.GetFillColor()[3])
     if sim.csx.Update(): raise ValueError('invalid native geometry')
     required = solids+[p.GetName() for p in sim.csx.GetAllProperties()

@@ -15,11 +15,14 @@ Bu sayfa Fairbeam/openEMS sonuçlarını kapalı biçimli teoriyle (analitik son
 | Yama verimliliği (tan δ = 0,001) | 0,95–0,965; 1 − Q/Q_d ≈ 0,953 ile tutarlı |
 | Yarı uzay ayna düzeltmesi | Sierpinski modelinde ışıma verimliliği 0,985–0,995; düzeltme olmadan yaklaşık 1,99 olurdu |
 | 50 Ω mikroşerit hat (iki portlu) | Varsayılan mesh'te Z0 48,3 Ω; ≈ 49,3 Ω'a yakınsar (Hammerstad: 50,0 Ω); ε_eff 2,68'e karşı 2,75 (+%2,7); 6 GHz'e kadar \|S11\| ≤ −22 dB; dielektrik kaybı sabit iletkenlik modeliyle uyuşur |
+| TEM koaksiyel hat ve çeyrek dalga transformatörü | 2 GHz'de PEC koaksiyel düzenekte en büyük hedef hatası kayıpsız ve kayıplı dielektrik için sırasıyla %0,09464 ve %0,26651. 1 GHz transformatöründe üç mesh'teki en büyük karmaşık S hedef hatası 0,00193741. İki karşılaştırma da ayrı sınır denetimlerini geçti. [Bölüm 2 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-02.md). |
 | Wilkinson bölücü, 2,4 GHz | Ders kitabındaki 100 Ω dirençle S21 = S31 = −3,09 dB, S11 −24 dB, S23 −22 dB; ancak S22 = S33 yalnızca −18,4 dB. 70 Ω dirençle tüm yansımalar ve yalıtım −25 dB altındadır. Direnç düzenekleri denenen aralıkta %0,1 içinde uyuşur (eleman üzerinde doğrudan simülasyonla elde edilmiştir); neden henüz bilinmemektedir (bölüm 8) |
 | openEMS toplu direnci | Eleman üzerinde simüle edildiğinde, denenen değer, mesh ve caps seçeneklerinde 0,5–6 GHz arasında gerçek kısım hatası <%0,1 ([openems-lumped-resistor.md](openems-lumped-resistor.md)) |
 | Dizi süperpozisyonu | `fairbeam.array.combine` üzerinden tek uyarılan eleman, openEMS gerçekleşen kazancını (6,019 dBi) ve örüntü Dmax değerini tam yeniden üretir; 2×1 yama kuplajı S21 −17,3 dB |
 | Otomatik mesh | Yakınsamış elle oluşturulan mesh rezonanslarına göre dipol −%0,07, yama −%0,10; benzer veya daha az hücreyle ([MESHING.md](MESHING.md)) |
 | Dal hatlı kuplör, 2,4 GHz | 2,4 GHz'de S21 −3,21 / S31 −2,99 dB, 90,0°, S11 −34 dB, S41 −35 dB (kollar %3,5 ayarlanmış; ders kitabı uzunluklarında merkez %3,8 yüksek) |
+| Sabit eleman yerleşimli kapasitif TEM hücresi | 2,4–3,2 GHz'de üç mesh, devre hedefi ile tek noktadan üç sütuna dağıtılan yükün karşılaştırmasını geçti. En büyük karmaşık S hedef hatası 0,0000322161 ve ardışık mesh farkı 0,0000427963. [Bölüm 8 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-08.md). |
+| Dördüncü dereceden kapasitör kuplajlı TEM bant geçiren filtre | Dört mesh ve altı bağımsız kontrol, eşdeğer devreyle karşılaştırmayı geçti. Kaba mesh'in inceltilmesi karmaşık S hatasını 0,02602338'den 0,01128329'a indirdi. 2,2 GHz'de en ince mesh 25,61325 dB, devre referansı 25,59567 dB zayıflama verdi. [Bölüm 8 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-08.md). |
 | Kademeli empedanslı alçak geçiren filtre | Chebyshev geçirme bandı (0,42 dB dalgalanma) yeniden üretilir; −3 dB kesim frekansı 2,36 GHz; ideal hat 2,49 GHz, toplu eleman prototipi 2,65 GHz (basamak süreksizlikleri ve 1 rad'a varan βl) |
 | Dalga kılavuzu portu (WR-90 geçiş kılavuzu) | 8–12 GHz boyunca \|S11\| < −40 dB, \|S21\| = 0 ± 0,004 dB; β, teorinin %0,2'si içinde |
 | Odaklı WR-90 iletim karşılaştırması | 30/40/50 hücre/λ mesh'lerinde karmaşık S21 ve 10 GHz fazı, ilan edilen hedefi ve iki mesh adımı toleransını sağlar; en ince mesh'te 8,2–11,8 GHz boyunca en yüksek \|ΔS21\| 0,00632, faz hatası −0,137°. Kapsam ve tekrarlama bölüm 18'de |
@@ -719,7 +722,7 @@ NIST εr′ hatası: 8,2–12,4 GHz bant ortalaması (401 frekans), parantezde b
 
 ## 18. WR-90 iletimi için sınırlı karşılaştırma
 
-[Pozar karşılaştırma kaydı](benchmarks/pozar-comparisons.md), Örnek 3.9 ile ilişkili sınırlı
+[Pozar karşılaştırma kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-comparisons.md), Örnek 3.9 ile ilişkili sınırlı
 WR-90 iletim denetimini belgeler. Windows'ta paketlenen openEMS 0.37.0rc3 çalışma ortamıyla,
 mevcut `python/examples/waveguide_thru.py`, sabit ölçüm düzlemleri ve üç mesh kullanılır.
 
@@ -733,7 +736,7 @@ Kayıt model parametrelerimizi, denklemleri ve sayısal sonuçları içerir; gal
 
 ## 19. Bölüm 3 karşılaştırma kapsamları
 
-[Bölüm 3 kaydı](benchmarks/pozar-chapter-03.md), Örnek 3.1–3.7 için hedefi ve mesh
+[Bölüm 3 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-03.md), Örnek 3.1–3.8 için hedefi ve mesh
 ölçütlerini sağlayan büyüklükleri, çoğaltma komutları ve açık model sınırlarıyla toplar.
 Örnek 3.1, kaynak darbesi tamamlanmış ve tam -80 dB duruşlu yeni 20/30/40 çalıştırma
 grubunu kullanır; tarihsel erken durdurulmuş kolonlar kapsam dışında kalır. Diğer
@@ -741,13 +744,14 @@ eski gruplar ve taşıma kontrolleri özgün kaynak bilgilerini korur. Kayıt so
 farkı sınırlarını ve monoton olmayan değişimi açıkça belirtir; kabul yalnızca
 listelenen büyüklük ve geometri için geçerlidir, asimptotik sıra iddiası taşımaz.
 
-İletken kaybı sapmaları, kabul edilmeyen mikroşerit empedans/kayıp sonuçları, eksik 3.8
-mesh dizisi ve yukarıda belirtilen ayrı grup hızı sınırlaması bu kapsamın dışındadır.
-Hiçbir galeri modeli veya üretilmiş paket değişmez.
+Mikroşerit kapsamları 3.7 için eşlenik dielektrik zayıflamayı, 3.8 için Fairbeam'in
+yönetilen CUDA çalışma ortamında sabit boyuna ağla 5–20 GHz arasında örneklenen fazı
+içerir. Kayıt açık iletken kaybı ve statik empedans karşılaştırmalarını, 3.8'in
+değişken boyuna ağ dizisini ve ayrı grup hızı ölçümünü açıklar.
 
 ## 20. Bölüm 4 karşılaştırma kapsamları
 
-[Bölüm 4 kaydı](benchmarks/pozar-chapter-04.md) iki sınırlı kapsamı toplar:
+[Bölüm 4 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-04.md) iki sınırlı kapsamı toplar:
 4.8 için ideal akımla hesaplanan modal genlik ve giriş direnci ile 4.2 için isteğe
 bağlı MUR kontrolleri kullanılan, bize ait düzgün dielektrik arayüzün karmaşık TE10
 matrisi. 4.8 kapsamı, kaynak tamamlanıp kesin -90 dB duruş sağlandıktan sonra
@@ -771,18 +775,20 @@ Hiçbir galeri modeli veya üretilmiş paket değişmez.
 
 ## 21. Bölüm 5 karşılaştırma kapsamları
 
-[Bölüm 5 kaydı](benchmarks/pozar-chapter-05.md), Örnek 5.3 ve 5.5–5.8 için ilan edilen
-hedef, ardışık mesh ve bağımsız sınır ölçütlerini sağlayan örneklenmiş ideal TEM
-kapsamlarını toplar. Sürekli geçişler ayrıca iki profil inceltme ölçütünü sağlar.
-Her bağımsız fikstür PR'ına ve çoğaltma komutlarına bağlantı verir.
+[Bölüm 5 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-05.md), Örnek 5.3 ve 5.5–5.8'in ideal TEM
+kapsamlarını ve Örnek 5.2'nin 50 Ω düz mikroşerit kalibrasyonunu toplar. Bu sonuçlar
+hedef, ardışık ağ ve bağımsız sınır ölçütlerini sağlar. Düz hat ayrı zaman adımı
+kontrolünü, sürekli geçişler de iki profil inceltme kontrolünü geçer. Çoğaltma
+komutları kayıtta yer alır.
 
-Örnek 5.1, 5.2 ve 5.4, durdurma veya sayısal ölçütleri sağlamadığından kapsam dışındadır.
-Kesin Chebyshev/Klopfenstein dalgalanma sınırı, gerçek PCB yerleşimleri ve Designer'daki
+5.1'deki toplu elemanlı uyumlama, 5.2'deki yüklü paralel saplama ve 5.4'teki çift
+saplamalı uyumlama için duruş veya sayısal ölçütler henüz sağlanmadı. Kesin
+Chebyshev/Klopfenstein dalgalanma sınırı, gerçek PCB yerleşimleri ve Designer'daki
 genel ölçümler kabul edilen kapsamların dışındadır.
 
 ## 22. Bölüm 6 karşılaştırma kapsamları
 
-[Bölüm 6 kaydı](benchmarks/pozar-chapter-06.md), ideal koaksiyel rezonatör (6.1),
+[Bölüm 6 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-06.md), ideal koaksiyel rezonatör (6.1),
 dikdörtgen TE101/TE102 boşluklar (6.3) ve kapalı silindirik TE011 boşluk (6.4)
 için örneklenmiş dielektrik kayıp frekansı ve yüksüz Q kapsamlarını toplar.
 Açıkça tanımlanan, eşlenmiş TEM devre dualinde (6.6) karmaşık yansıma,
@@ -790,14 +796,28 @@ rezonans ve yüklü Q da bağımsız daha sıkı zaman kontrolüyle kaydedilir.
 İki ardışık mesh karşılaştırması ve ilan edilen bağımsız kontroller sabit
 sınırlarını sağlar; asimptotik yakınsama sırası iddia edilmez.
 
-Açık mikroşerit ve dielektrik rezonatör Q'su, hacimsel bakır kaybı, gerçek
+Dikdörtgen iletken levha karşılaştırması, TE101 ve TE102 frekanslarını ve
+yüksüz Q değerlerini üç mesh ve ayrı arka PEC destek kontrolleriyle kaydeder.
+5 GHz bakır yarı uzay karşılaştırması, duvar kaybı formülündeki yüzey
+empedansını sınar.
+Silindirik TE011 karşılaştırması, dielektrik ve iletken levha kayıplarının
+birlikte ölçümünü ayrı arka destek ve azimut kontrolleriyle kaydeder.
+
+6.2'nin kapalı kutudaki ve eş koşularla ölçülen açık mikroşeritteki dielektrik Q
+değerleri, ölçülen frekanslarda dağıtılmış hat referanslarıyla uyuşur. Özgün
+5 GHz frekans hedefleri açık kalır. Boyu ayrı hesaplanan açık mikroşerit
+5 GHz hedefini, ağ ve sınır kontrollerini sağlar. 6.4'ün yalnız iletken
+levha kayıplı modelinde frekans ve Q, ortak gözlem aralığındaki sınırları
+sağlar. Daha uzun azimut kaydı, kendi son penceresinde artık sınırını aşar.
+
+Açık dielektrik rezonatör Q'su, hacimsel bakır boşluk sönümü, gerçek
 kuplaj boşlukları ve ölçülmemiş harici/radyasyon Q payları kapsam dışında kalır.
 Örnek 6.7/6.8 yalnız hesap içerir. Kayıt fikstür PR'larını ve çoğaltma
 komutlarını bağlar; galeri modeli, üretilmiş paket veya kitap içeriği eklemez.
 
 6.5 ile ilişkili ayrı radyal PMC kalibrasyonu, sabit zaman adımlı n12/16/20
 ailesini ve bağımsız zaman, azimut ve eksenel kuyruk kontrollerini artık
-[bölüm kaydında](benchmarks/pozar-chapter-06.md#separate-radial-pmc-calibration-for-65) içerir.
+[bölüm kaydında](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-06.md#separate-radial-pmc-calibration-for-65) içerir.
 İnce aile sabit sonlu mesh/referans sınırlarını sağlar; n20 hataları frekansta
 %0,04324452, Q'da %0,44823796'dır. Tanımlı manyetik duvar problemi, özgün
 radyasyonlu açık örneği ve eski başarısız n8 ailesini doğrulanmış saymaz.
@@ -845,3 +865,11 @@ Kayıttaki [açık ölçüm özeti, manifestler ve çevrimdışı hesap denetimi
 13 tablo satırını, altı mesh/kontrol ve yedi çift yüzey karşılaştırmasını kapsar.
 Bu denetim yayımlanan hesabı ve bildirilen kabul bilgilerini kontrol eder;
 katkıcının sakladığı özgün ham alanları bağımsız olarak yeniden işlemez.
+
+## 25. Bölüm 1 alan karşılaştırmaları
+
+[Bölüm 1 kaydı](https://github.com/ismailakdag/fairbeam/blob/main/docs/benchmarks/pozar-chapter-01.md),
+boşluktaki yüzey akımını, normal gelişte bakır arayüzünü ve 45 derecede
+TE/TM dielektrik arayüzünü toplar. Her kapsam üç mesh, ayrı bir hacim veya
+derinlik kontrolü ve kaynak tamamlandıktan sonra ulaşılan yerel enerji
+durdurma ölçütlerini içerir. Kayıt fikstürleri ve çoğaltma komutlarını bağlar.

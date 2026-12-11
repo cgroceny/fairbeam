@@ -122,6 +122,11 @@ class CircuitSimulation(Simulation):
         raise ValueError('research circuit probes have no Designer bundle representation')
 
 
+def _port_box(node):
+    x = 4 * (node - 3)
+    return (x - 1, 1, 0), (x + 1, 2, 2)
+
+
 def build(n,port,kind='filter',control='ordinary',threads=1):
     _integer(n,MESHES,'mesh');_integer(port,(1,2),'source');_integer(threads,THREAD_CHOICES,'thread count')
     if kind not in KINDS or control not in CONTROLS or (control!='ordinary' and (n!=1 or kind!='filter')):
@@ -154,9 +159,9 @@ def build(n,port,kind='filter',control='ordinary',threads=1):
         for node in range(6):
             x=4*(node-3);metal(f'bridge_{node}',[x+1,-2,2],[x+3,2,3])
     for number,node in ((1,0),(2,6)):
-        x=4*(node-3)
-        sim.lumped_port(number,R0,np.array([x-1,1,0])*cell/sim.unit,
-            np.array([x+1,2,2])*cell/sim.unit,'z',excite=number==port)
+        a,b=_port_box(node)
+        sim.lumped_port(number,R0,np.array(a)*cell/sim.unit,
+            np.array(b)*cell/sim.unit,'z',excite=number==port)
     records=elements(kind)
     for row in records:
         axis='x' if row['kind']=='L' and row['b']==row['a']+1 and row['a']<6 else 'z'
@@ -196,12 +201,14 @@ def build(n,port,kind='filter',control='ordinary',threads=1):
 def probe_layout(meta):
     layout=dict(meta['probe_boxes']);cell=meta['cell_m']
     for p,node in zip(meta['port_names'],(0,6)):
-        x=4*(node-3)
-        for key,kind,a,b in (
-            ('voltage','voltage',[x,1,0],[x,1,2]),
-            ('current','current',[x-1,1,1],[x+1,2,1])):
-            if len(p[key])!=1:raise ValueError('one native terminal probe per kind required')
-            layout[p[key][0]]=dict(kind=kind,axis=2,start_m=(np.array(a)*cell).tolist(),stop_m=(np.array(b)*cell).tolist())
+        (x0, y0, z0), (x1, y1, z1) = _port_box(node)
+        x, y, z = (x0+x1)/2, (y0+y1)/2, (z0+z1)/2
+        # LumpedPort integrates voltage along the box center at every mesh size.
+        for kind,a,b in (
+            ('voltage',(x,y,z0),(x,y,z1)),
+            ('current',(x0,y0,z),(x1,y1,z))):
+            if len(p[kind])!=1:raise ValueError('one native terminal probe per kind required')
+            layout[p[kind][0]]=dict(kind=kind,axis=2,start_m=(np.array(a)*cell).tolist(),stop_m=(np.array(b)*cell).tolist())
     return layout
 
 
