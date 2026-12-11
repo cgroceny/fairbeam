@@ -1186,13 +1186,15 @@ frequency and unloaded Q on three meshes with separate doubled-backing checks.
 The cylindrical TE011 comparison adds a combined dielectric and conducting-sheet
 loss result with separate backing and azimuth controls.
 
-The boxed microstrip dielectric Q for 6.2 agrees with the distributed reference
-at the measured frequency. The separate 5 GHz frequency comparison remains open.
+The boxed and paired open microstrip dielectric Q values for 6.2 agree with the
+distributed references at their measured frequencies. The original 5 GHz
+frequency targets remain open. A separately dimensioned open strip meets its
+5 GHz target and the mesh and enclosure limits.
 The 6.4 conductor-only sheet frequency and Q pass in the common observation
 interval. The longer azimuth record exceeds the individual-terminal fit limit.
 
-Open microstrip and dielectric-resonator Q, bulk-copper loss, practical coupling
-gaps and unmeasured external/radiation-Q partitions remain excluded. Examples
+Open dielectric-resonator Q, bulk-copper loss, practical coupling gaps and
+unmeasured external/radiation-Q partitions remain excluded. Examples
 6.7/6.8 are calculation-only. The record links the fixture PRs and reproduction
 commands; no gallery model, generated bundle or textbook content is added.
 

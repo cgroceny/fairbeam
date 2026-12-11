@@ -14,6 +14,8 @@ Its results do not change the qualification of any bundled runtime below.
 |---|---|---|---|
 | 6.1 / 280 | Ideal axisymmetric half-wave PTFE-filled TEM, opaque PEC backing, PMC open ends; dielectric-loss frequency and unloaded Q | 4.999940440 GHz / Q=2506.838519 | [PR #76](https://github.com/ismailakdag/fairbeam/pull/76), [PR #77](https://github.com/ismailakdag/fairbeam/pull/77) |
 | 6.2 / 283 | Boxed microstrip dielectric Q at the measured frequency | 4.949102662 GHz / Q=2837.276121 | [Boxed dielectric-Q reproduction](#boxed-dielectric-q-reproduction) |
+| 6.2 / 283 | Open microstrip dielectric Q from matched pole-rate subtraction | 4.577298097 GHz / Q=2784.211721 | [Open dielectric-Q reproduction](#open-dielectric-q-reproduction) |
+| 6.2 / 283 | Open PEC microstrip resonance with an independently calculated end extension | 4.971713085 GHz against 5 GHz | [Calculated resonance reproduction](#calculated-open-strip-resonance-reproduction) |
 | 6.3 / 287 | Closed homogeneous PEC rectangular cavity, TE101 and TE102; dielectric-loss frequency and unloaded Q | 4.997516601 / 4.997517431 GHz; Q=2502.413526 / 2505.063655 | [PR #82](https://github.com/ismailakdag/fairbeam/pull/82) |
 | 6.3 / 287 | Closed rectangular TE101 and TE102 cavities with a conducting-sheet wall model, frequency and unloaded Q | 4.997372318 / 4.997415713 GHz, Q=8401.281230 / 11883.770548 | [Rectangular fixture](https://github.com/ismailakdag/fairbeam/pull/82) |
 | 6.4 / 292 | Closed axisymmetric PEC cylindrical TE011 cavity; dielectric-loss frequency and unloaded Q | 4.997385661 GHz / Q=2481.651487 | [PR #83](https://github.com/ismailakdag/fairbeam/pull/83) |
@@ -101,6 +103,202 @@ for before, after, gate in [
     change = abs(records[after]["q"] / records[before]["q"] - 1)
     assert change <= f.GATES[gate]
     print(before, after, change)
+```
+
+## Open microstrip dielectric Q for 6.2
+
+The 22.418017399 mm strip uses the open-end geometry, four host threads and the bundled Windows openEMS 0.37.0rc3 runtime. Eight serial acquisitions completed the same broadband source and reached an exact −70 dB energy bound at 36.16–37.63 ns. Within each pair, the geometry, source, time step, two probes and three observation windows agree. The substrate conductivity is 0 for the PEC-only pair member and 0.000231431211659 S/m for the dielectric-loss member.
+
+For each probe and window, subtract the PEC-only amplitude decay rate from the dielectric-loss decay rate. The additional decay rate gives `Q_d = π f_d / mean(α_d − α_PEC)`, with `f_d` the mean dielectric-loss pole frequency. The reference is the distributed dielectric Q evaluated at `f_d`. Independent global energy and local probe fits pass for each record. The largest spread across the six paired Q estimates is 0.114311%.
+
+| Mesh | Cells per acquisition | Time step / ps | Frequency / GHz | Paired dielectric Q | Distributed dielectric Q | Q error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| n4 | 32,256 | 0.300000000 | 4.571380128 | 2780.516438 | 2692.267485 | 3.277867% |
+| n6 | 54,432 | 0.243790108 | 4.575515288 | 2795.160966 | 2694.702846 | 3.727985% |
+| n8 | 85,320 | 0.185316857 | 4.577298097 | 2784.211721 | 2695.752812 | 3.281418% |
+| n6, wider enclosure | 64,090 | 0.243790108 | 4.575545889 | 2794.364341 | 2694.720868 | 3.697729% |
+
+The successive mesh changes are 0.526684% and 0.391721%. The equal-clock enclosure change is 0.028500%. All three are within the 3% numerical limits, and the Q errors are within the 5% formula limit. The original geometry's 5 GHz frequency target remains open.
+
+### Open dielectric-Q reproduction
+
+Use the merged fixture revision `352e9c00` and the bundled rc3 Windows bindings. Run the acquisitions serially from `python/` with a measured conservative throughput. This example uses 25 million cell updates per second for the local process forecast.
+
+```powershell
+$studyRoot = Join-Path $env:TEMP ('fairbeam-open-q-' + [guid]::NewGuid())
+foreach ($case in @(
+    @{ mesh = 4; air = 6; name = 'n4' }
+    @{ mesh = 6; air = 6; name = 'n6' }
+    @{ mesh = 8; air = 6; name = 'n8' }
+    @{ mesh = 6; air = 8; name = 'n6_air' }
+)) {
+    foreach ($kind in @('pec', 'dielectric')) {
+        $out = Join-Path $studyRoot "$kind/$($case.name)"
+        python -m tests.test_microstrip_resonator --fdtd --mesh $case.mesh --air $case.air `
+            --case $kind --end open --pulse broad --cap-ns 60 --rate-mcps 25 --out $out
+        if ($LASTEXITCODE -ne 0) { throw 'Open-resonator acquisition failed' }
+    }
+}
+```
+
+Save the following as `open_dielectric_q.py` and run `python open_dielectric_q.py $studyRoot` with the same source and runtime. The analysis rereads retained outputs without launching FDTD.
+
+```python
+import json
+from pathlib import Path
+import sys
+from xml.etree import ElementTree
+
+import numpy as np
+
+from tests import microstrip_resonator_fixture as f
+
+
+root = Path(sys.argv[1])
+records = {}
+for n, air in ((4, 6), (6, 6), (8, 6), (6, 8)):
+    case = f'n{n}' + ('_air' if air == 8 else '')
+    results, models, reports = {}, {}, {}
+    for kind in ('pec', 'dielectric'):
+        out = root/kind/case
+        report = json.loads((out/'report.json').read_text(encoding='utf-8'))
+        row = f.read(out)
+        assert (row['n'], row['end'], row['air_h'], row['pulse'], row['kind']) == (n, 'open', air, 'broad', kind)
+        assert report['run']['exact_endcriteria'] and report['run']['engine'] == 'cpu'
+        assert all(row[name] for name in ('stopped', 'grid_ok', 'clock_ok',
+            'header_ok', 'probe_clock_ok', 'field_stable', 'energy_proxy_passes'))
+        xml = ElementTree.parse(out/'input.xml').getroot()
+        substrate = xml.find(".//Material[@Name='substrate']")
+        assert substrate.get('Isotropy') == '1'
+        kappa = np.fromstring(substrate.find('Property').attrib.pop('Kappa'), sep=',')
+        expected = f.reference('dielectric')['sigma_dielectric_s_m'] if kind == 'dielectric' else 0.
+        np.testing.assert_allclose(kappa, [expected, 0., 0.], rtol=1e-6, atol=0.)
+        models[kind] = ElementTree.canonicalize(ElementTree.tostring(xml, encoding='unicode'),
+                                               strip_text=True)
+        results[kind], reports[kind] = row, report
+    a, b = reports['dielectric'], reports['pec']
+    assert models['dielectric'] == models['pec']
+    assert a['native']['dt_s'] == b['native']['dt_s'] and a['windows_s'] == b['windows_s']
+    p, q = (results[kind]['poles'] for kind in ('dielectric', 'pec'))
+    assert len(p) == len(q) == 6
+    assert [(s['probe'], s['window']) for s in p] == [(s['probe'], s['window']) for s in q]
+    freq = np.array([x['f_hz'] for x in p])
+    damping = np.array([x['alpha_s']-y['alpha_s'] for x, y in zip(p, q, strict=True)])
+    assert np.all(damping > 0.)
+    resonance = float(freq.mean())
+    qd = np.pi*resonance/damping.mean()
+    target = f.reference('dielectric', resonance)['qd']
+    assert abs(qd/target - 1) <= f.GATES['q_target']
+    assert np.max(abs(np.pi*freq/damping/qd - 1)) <= f.GATES['q_window']
+    records[n, air] = qd
+    print(case, resonance, qd, target)
+for before, after, gate in (((4, 6), (6, 6), 'q_mesh'), ((6, 6), (8, 6), 'q_mesh'),
+                            ((6, 6), (6, 8), 'q_control')):
+    change = abs(records[after]/records[before] - 1)
+    assert change <= f.GATES[gate]
+    print(before, after, change)
+```
+
+## Open-strip resonance with a calculated end correction for 6.2
+
+The same open PEC microstrip cross-section uses a physical length of 20.482216260 mm for this separate frequency comparison. Its length was fixed before acquiring these records. At 5 GHz, the dispersion model gives effective permittivity 1.830210286, and the open-end model adds 0.838903376 mm per end. The physical length is `c / (2 f₀ √ε_eff(f₀)) − 2 Δl`. [Getsinger dispersion](https://qucs.github.io/tech/node75.html) and [Kirschning–Jansen–Koster end extension](https://qucs.github.io/tech/node78.html).
+
+| Mesh | Native cells | Time step / ps | Steps at exact −70 dB | Frequency / GHz | Total Q |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| n4 | 30,912 | 0.300000000 | 98,176 | 4.964830684 | 57.318225 |
+| n6 | 51,840 | 0.242519074 | 120,019 | 4.969661474 | 57.261742 |
+| n8 | 79,920 | 0.185372957 | 157,042 | 4.971713085 | 57.242675 |
+| n6, wider enclosure | 61,132 | 0.242519074 | 120,019 | 4.969709686 | 57.261116 |
+
+The n8 frequency error is 0.565738% against the 1% limit. The successive mesh frequency changes are 0.096616% and 0.041032%, below 0.2%. The equal-clock enclosure change is 0.000964%, below 0.1%. The paired Q differences are 0.098544%, 0.033297% and 0.001092%, below the 3% stability limits. This comparison qualifies the resonance of the independently dimensioned geometry. The separate table above gives the dielectric Q of the original length, and the original PEC strip resonates at 4.577309198 GHz.
+
+### Calculated open-strip resonance reproduction
+
+Save the following as `open_length.py`, use the same pinned fixture and runtime, and run serially from `python/`. Retain each native log for the fixture's header audit. The four acquisitions use a 60 ns numerical cap and the original broadband source.
+
+```powershell
+$studyRoot = Join-Path $env:TEMP ('fairbeam-open-length-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $studyRoot | Out-Null
+foreach ($case in @('n4', 'n6', 'n8', 'n6_air')) {
+    python open_length.py $studyRoot --acquire $case 2>&1 |
+        Tee-Object -FilePath (Join-Path $studyRoot "$case.log")
+    if ($LASTEXITCODE -ne 0) { throw 'Open-strip acquisition failed' }
+}
+python open_length.py $studyRoot
+```
+
+```python
+"""Acquire or replay the independently calculated 5 GHz open-strip geometry."""
+
+import argparse
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from tests import microstrip_resonator_fixture as f
+from tests import test_microstrip_resonator as jobs
+
+
+CASES = {'n4': (4, 6), 'n6': (6, 6), 'n8': (8, 6), 'n6_air': (6, 8)}
+BASE_REFERENCE = f.reference
+
+
+def reference(kind, frequency=f.F0):
+    base = BASE_REFERENCE(kind, frequency)
+    return dict(base, original_length_mm=base['length_mm'],
+        original_fringe_frequency_hz=base['fringe_frequency_hz'],
+        original_guide_frequency_hz=base['guide_frequency_hz'],
+        length_mm=20.48221626028547, fringe_frequency_hz=5087693239.34538,
+        guide_frequency_hz=5400961257.052303, design_effective_permittivity=1.8302102857612983,
+        corrected_end_extension_mm=0.8389033759544672, corrected_open_design_frequency_hz=f.F0,
+        end_extension_reference='https://qucs.github.io/tech/node78.html')
+
+
+def replay(root, case):
+    path = root/case
+    report = json.loads((path/'report.json').read_text(encoding='utf-8'))
+    audit = jobs.audit_header((root/f'{case}.log').read_text(encoding='utf-8'), report)
+    assert report['run']['exact_endcriteria'] and report['run']['engine'] == 'cpu'
+    if 'native_header' in report:
+        assert report['native_header'] == audit
+    else:
+        report['native_header'] = audit
+        f.save(path/'report.json', report)
+    row = f.read(path)
+    assert (row['n'], row['air_h']) == CASES[case]
+    assert all(row[name] for name in ('stopped', 'grid_ok', 'clock_ok', 'header_ok',
+        'probe_clock_ok', 'field_stable', 'energy_proxy_passes'))
+    assert row['f_target_rel'] <= f.GATES['f_target']
+    print(case, row['f_hz'], row['q'])
+    return row
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--acquire', choices=CASES)
+    modes.add_argument('--replay-case', choices=CASES)
+    args = parser.parse_args()
+    with patch.object(f, 'reference', reference):
+        if args.acquire:
+            n, air = CASES[args.acquire]
+            f.acquire(args.root/args.acquire, n, 'pec', 'open', air, 60e-9, 'broad')
+        elif args.replay_case:
+            replay(args.root, args.replay_case)
+        else:
+            rows = {case: replay(args.root, case) for case in CASES}
+            for start, stop, kind in (('n4', 'n6', 'mesh'), ('n6', 'n8', 'mesh'),
+                                      ('n6', 'n6_air', 'control')):
+                a, b = rows[start], rows[stop]
+                fdiff = abs(b['f_hz']-a['f_hz'])/f.F0
+                qdiff = abs(b['q']/a['q']-1)
+                assert fdiff <= f.GATES[f'f_{kind}'] and qdiff <= f.GATES[f'q_{kind}']
+                print(start, stop, fdiff, qdiff)
+
+
+if __name__ == '__main__':
+    main()
 ```
 
 ## Rectangular conducting-sheet decay for 6.3
@@ -704,7 +902,7 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 
 ## Exclusions and deferred work
 
-- 6.2 / 283: the open microstrip and the boxed 5 GHz frequency target remain open. The boxed dielectric Q applies at the measured frequency. The frequency error is 1.017947% against a 1% limit. [Full boxed comparison](https://github.com/ismailakdag/fairbeam/pull/81)
+- The original 5 GHz targets for 6.2 (p. 283) remain open. The boxed frequency error is 1.017947% against a 1% limit. The open geometry gives 4.577298097 GHz at n8. The qualified dielectric Q scopes use their measured pole frequencies. [Full boxed comparison](https://github.com/ismailakdag/fairbeam/pull/81)
 - 6.5 / 297. The earlier open dielectric-resonator cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. The later fixed-profile cylindrical PML correction reduced the independent 30 to 40 mm clearance Q change from 4.699046% to 0.070904%. That boundary control passes its 2% limit. The radiating resonator still lacks an exact open reference and a physical radiation/dielectric-Q partition. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348) and [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
 - The conductor-only TE011 individual-terminal fit criterion remains open for the longer azimuth record. The common-time frequency and Q scope uses the sheet surrogate. Spatially resolved bulk-copper loss and external/radiation-Q partitions require separate measurements.
 - 6.7 / 308 and 6.8 / 311 are symbolic perturbation/calculation examples without a specified numerical geometry; no new FDTD is required.
