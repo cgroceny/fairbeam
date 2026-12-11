@@ -34,6 +34,25 @@ class DirectCavityPole(unittest.TestCase):
                 self.assertLess(abs(row["direct"]["q"]/expected_q-1), .001)
                 self.assertLess(row["direct"]["relative_residual"], GATES["residual"])
 
+    def test_weak_residual_with_thousands_of_carrier_cycles(self):
+        elapsed = np.arange(22_544)*22.202316992317595e-12
+        frequency, expected_q = 4_995_531_926., 29_414.
+        alpha = np.pi*frequency/expected_q
+        primary = np.exp(-alpha*elapsed)*np.cos(2*np.pi*frequency*elapsed-2.1035)
+        secondary = np.zeros_like(elapsed)
+        for tone, amplitude, phase in [
+            (9.22e9, 2.8889e-5, -.086291),
+            (11.371e9, 4.6524e-5, .62053),
+            (7.061e9, 3.6418e-5, .1958),
+            (13.21e9, 3.864e-5, -.77049),
+        ]:
+            secondary += amplitude*np.cos(2*np.pi*tone*elapsed+phase)
+
+        result = decay.damped_pole(elapsed+2.4e-6, .17+primary+secondary)
+        self.assertLess(abs(result["f_hz"]/frequency-1.), 1e-8)
+        self.assertLess(abs(result["q"]/expected_q-1.), 1e-4)
+        self.assertLess(result["relative_residual"], 2e-4)
+
     def test_large_mode_mixture_remains_visible_in_residual(self):
         t = np.arange(7500)*22e-12
         y = np.exp(-1e6*t)*np.cos(2*np.pi*5e9*t) + .05*np.cos(2*np.pi*5.13e9*t)

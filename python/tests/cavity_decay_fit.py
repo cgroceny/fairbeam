@@ -22,11 +22,19 @@ def damped_pole(time, voltage):
     nyquist_cycles = (len(time)-1)/2
     parameters = np.array([seed["f_hz"]*duration, seed["alpha_s"]*duration])
 
+    seed_cycles = parameters[0]
+    seed_phase = 2*np.pi*seed_cycles*x
+    seed_cos, seed_sin = np.cos(seed_phase), np.sin(seed_phase)
+
     def project(trial):
-        phase = 2*np.pi*trial[0]*x
+        # Keep small optimizer corrections separate from the accumulated carrier phase.
+        offset = 2*np.pi*(trial[0]-seed_cycles)*x
+        cosine, sine = np.cos(offset), np.sin(offset)
         with np.errstate(over="raise", invalid="raise"):
             envelope = np.exp(-trial[1]*x)
-        matrix = np.column_stack((envelope*np.cos(phase), envelope*np.sin(phase), np.ones(len(x))))
+        cos_column = envelope*(seed_cos*cosine-seed_sin*sine)
+        sin_column = envelope*(seed_sin*cosine+seed_cos*sine)
+        matrix = np.column_stack((cos_column, sin_column, np.ones(len(x))))
         coefficients = np.linalg.lstsq(matrix, y, rcond=None)[0]
         return matrix, coefficients, y-matrix@coefficients
 
