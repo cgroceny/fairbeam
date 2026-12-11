@@ -67,6 +67,30 @@ class DispersionControls(unittest.TestCase):
             np.testing.assert_array_equal(substrate.GetMaterialProperty('kappa'), [0.]*3)
         self.assertLess(np.max(2*np.pi*f.FREQUENCIES/f.C0*np.sqrt(f.ER)*.002), np.pi)
 
+    def test_axial_mesh_changes_only_the_longitudinal_grid(self):
+        original, centres = f.build(6)
+        fine, _ = f.build(10)
+        controlled, new_centres = f.build(6, axial_mesh=10)
+        np.testing.assert_array_equal(controlled.mesh.GetLines('x'), fine.mesh.GetLines('x'))
+        for axis in 'yz':
+            np.testing.assert_array_equal(controlled.mesh.GetLines(axis), original.mesh.GetLines(axis))
+        np.testing.assert_array_equal(new_centres, centres)
+        for centre in centres:
+            self.assertIn(centre, controlled.mesh.GetLines('x'))
+        for invalid in (False, 7, 10., '10'):
+            with self.assertRaises(ValueError):
+                f.build(6, axial_mesh=invalid)
+
+    def test_individual_acquisition_forwards_axial_mesh(self):
+        argv = ['dispersion', '--fdtd', '--mesh', '6', '--axial-mesh', '8', '--out', 'case']
+        meta = dict(axial_resolution=8, cells=432960, dt_s=2e-14,
+                    run=dict(wall_time_s=1., converged=True, exact_endcriteria=True,
+                             threads=4, final_energy_bound_db=-70.))
+        with patch.object(sys, 'argv', argv), patch(f'{__name__}.serial', return_value=meta) as run, \
+             patch('builtins.print'):
+            main()
+        run.assert_called_once_with(Path('case'), 6, f.AIR, axial_mesh=8)
+
     def test_full_band_target_and_boundary_are_required(self):
         beta = f.reference()['beta']
         curves = np.tile(beta, (3, 1))
@@ -95,6 +119,13 @@ class DispersionControls(unittest.TestCase):
             report.write_text(json.dumps(meta), encoding='utf-8')
             np.savez(path/'data.npz', **data)
             load_case(path, 6)
+            report.write_text(json.dumps({**meta, 'axial_resolution': 10}), encoding='utf-8')
+            load_case(path, 6, axial_mesh=10)
+            with self.assertRaisesRegex(ValueError, 'axial mesh'):
+                load_case(path, 6)
+            report.write_text(json.dumps({**meta, 'axial_resolution': 10.}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'axial mesh'):
+                load_case(path, 6, axial_mesh=10)
             for key, value in (('dispersion_study_sha256', 'wrong'), ('width_mm', 1.999),
                                ('frequency_hz', [1.])):
                 wrong = {**meta, key: value}
@@ -165,13 +196,16 @@ def convergence(values, reference, spread, limits):
         passes=bool(error <= limits[0] and max(changes) <= limits[1] and spread <= limits[2]))
 
 
-def serial(out, n, air=f.AIR):
+def serial(out, n, air=f.AIR, *, axial_mesh=None):
     if out.exists():
         raise ValueError('fresh native output directory required')
     out.parent.mkdir(parents=True, exist_ok=True)
+    command = [sys.executable, '-m', 'tests.test_microstrip_dispersion',
+        '--worker', '--out', str(out), '--mesh', str(n), '--air', str(air)]
+    if axial_mesh is not None:
+        command.extend(('--axial-mesh', str(axial_mesh)))
     with out.with_name(out.name+'.log').open('w', encoding='utf-8') as log:
-        process = popen_group([sys.executable, '-m', 'tests.test_microstrip_dispersion',
-            '--worker', '--out', str(out), '--mesh', str(n), '--air', str(air)],
+        process = popen_group(command,
             stdout=log, stderr=subprocess.STDOUT,
             env={**os.environ, 'OPENBLAS_NUM_THREADS':'1', 'OMP_NUM_THREADS':'1'})
         try:
@@ -186,10 +220,10 @@ def serial(out, n, air=f.AIR):
             release_group(process)
     if code:
         raise RuntimeError(f'native case failed: {out}')
-    return load_case(out, n, air)[0]
+    return load_case(out, n, air, axial_mesh=axial_mesh)[0]
 
 
-def load_case(path, n, air=f.AIR):
+def load_case(path, n, air=f.AIR, *, axial_mesh=None):
     meta = json.loads((path/'report.json').read_text(encoding='utf-8'))
     expected = dict(resolution=n, length_mm=f.LENGTH, kind='pec', excited_port=1,
         air_mm=air, width_mm=f.W, substrate_mm=f.H, eps_r=f.ER, geometry_thickness_mm=0.,
@@ -198,6 +232,10 @@ def load_case(path, n, air=f.AIR):
     if (any(meta.get(key) != value for key, value in expected.items()) or not stopped(meta)
             or not np.isfinite(meta.get('dt_s', np.nan)) or meta['dt_s'] <= 0):
         raise ValueError('dispersion geometry, frequency, source or completed-run mismatch')
+    recorded_axial_mesh = meta.get('axial_resolution', n)
+    expected_axial_mesh = n if axial_mesh is None else axial_mesh
+    if type(recorded_axial_mesh) is not int or recorded_axial_mesh != expected_axial_mesh:
+        raise ValueError('dispersion axial mesh does not match the requested case')
     with np.load(path/'data.npz') as stored:
         data = {key:stored[key].copy() for key in stored.files}
     centres = np.arange(6., 12.)
@@ -272,25 +310,29 @@ def main():
     actions.add_argument('--compare', action='store_true')
     parser.add_argument('--out', type=Path)
     parser.add_argument('--mesh', type=int, choices=f.MESHES, default=6)
+    parser.add_argument('--axial-mesh', type=int, choices=f.MESHES,
+        help='use an independent longitudinal mesh for a single diagnostic acquisition or preflight')
     parser.add_argument('--air', type=float, choices=(5., 10.), default=f.AIR)
     parser.add_argument('--boundary-out', type=Path)
     args = parser.parse_args()
+    if args.axial_mesh is not None and not (args.preflight or args.fdtd or args.worker):
+        parser.error('--axial-mesh is available for --preflight and individual --fdtd cases')
     if args.preflight:
         rows = []
         for n in f.MESHES:
             for air in (5., 10.):
-                sim, _ = f.build(n, air)
-                rows.append(dict(n=n, air_mm=air,
+                sim, _ = f.build(n, air, axial_mesh=args.axial_mesh)
+                rows.append(dict(n=n, axial_mesh=n if args.axial_mesh is None else args.axial_mesh, air_mm=air,
                     cells=int(np.prod([len(sim.mesh.GetLines(a))-1 for a in 'xyz']))))
         print(json.dumps(rows, indent=2))
     elif args.worker or args.fdtd or args.study or args.compare:
         if args.out is None:
             parser.error('--out is required')
         if args.worker:
-            print(json.dumps(f.acquire(args.out, args.mesh, args.air)))
+            print(json.dumps(f.acquire(args.out, args.mesh, args.air, axial_mesh=args.axial_mesh)))
         elif args.fdtd:
-            meta = serial(args.out, args.mesh, args.air)
-            print(json.dumps(dict(n=args.mesh, air_mm=args.air, cells=meta['cells'],
+            meta = serial(args.out, args.mesh, args.air, axial_mesh=args.axial_mesh)
+            print(json.dumps(dict(n=args.mesh, axial_mesh=meta['axial_resolution'], air_mm=args.air, cells=meta['cells'],
                 dt_ps=meta['dt_s']*1e12, seconds=meta['run']['wall_time_s'], energy_stopped=stopped(meta))))
         elif args.study:
             frozen = f.identities()
