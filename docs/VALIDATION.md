@@ -1183,6 +1183,8 @@ pass their frozen limits; no asymptotic convergence order is claimed.
 
 The rectangular conducting-sheet comparison also records TE101 and TE102
 frequency and unloaded Q on three meshes with separate doubled-backing checks.
+The separate 5 GHz copper half-space checks the bulk surface impedance used by
+the wall-loss reference.
 The cylindrical TE011 comparison adds a combined dielectric and conducting-sheet
 loss result with separate backing and azimuth controls.
 
@@ -1193,7 +1195,7 @@ frequency targets remain open. A separately dimensioned open strip meets its
 The 6.4 conductor-only sheet frequency and Q pass in the common observation
 interval. The longer azimuth record exceeds the individual-terminal fit limit.
 
-Open dielectric-resonator Q, bulk-copper loss, practical coupling gaps and
+Open dielectric-resonator Q, bulk-copper cavity decay, practical coupling gaps and
 unmeasured external/radiation-Q partitions remain excluded. Examples
 6.7/6.8 are calculation-only. The record links the fixture PRs and reproduction
 commands; no gallery model, generated bundle or textbook content is added.

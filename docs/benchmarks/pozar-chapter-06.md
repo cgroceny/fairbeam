@@ -18,6 +18,7 @@ Its results do not change the qualification of any bundled runtime below.
 | 6.2 / 283 | Open PEC microstrip resonance with an independently calculated end extension | 4.971713085 GHz against 5 GHz | [Calculated resonance reproduction](#calculated-open-strip-resonance-reproduction) |
 | 6.3 / 287 | Closed homogeneous PEC rectangular cavity, TE101 and TE102; dielectric-loss frequency and unloaded Q | 4.997516601 / 4.997517431 GHz; Q=2502.413526 / 2505.063655 | [PR #82](https://github.com/ismailakdag/fairbeam/pull/82) |
 | 6.3 / 287 | Closed rectangular TE101 and TE102 cavities with a conducting-sheet wall model, frequency and unloaded Q | 4.997372318 / 4.997415713 GHz, Q=8401.281230 / 11883.770548 | [Rectangular fixture](https://github.com/ismailakdag/fairbeam/pull/82) |
+| 6.3 / 287 | Bulk-copper half-space at the 5 GHz cavity frequency | `Z_s = (18.450544279 + j18.438168687) mΩ` | [Copper surface reproduction](#copper-surface-reproduction) |
 | 6.4 / 292 | Closed axisymmetric PEC cylindrical TE011 cavity; dielectric-loss frequency and unloaded Q | 4.997385661 GHz / Q=2481.651487 | [PR #83](https://github.com/ismailakdag/fairbeam/pull/83) |
 | 6.4 / 292 | Frequency and unloaded Q of the closed TE011 cavity with dielectric loss and conducting-sheet walls | 4.997388749 GHz / Q=2307.258923 | [Combined-loss reproduction](#combined-loss-reproduction) |
 | 6.4 / 292 | Common-time frequency and unloaded Q of the closed TE011 conducting-sheet cavity | 4.997566633 GHz / Q=29320.294211 | [Conductor-only reproduction](#conductor-only-reproduction) |
@@ -456,6 +457,127 @@ if __name__=='__main__':
 ```
 
 Compare the `f_hz` and `q` values between successive meshes and between the two mesh-22 backing counts. Each individual decay must also pass its target, probe, source, stop and independent energy checks.
+
+## Bulk-copper surface impedance at 5 GHz
+
+This separate planar control measures the copper input to the rectangular and cylindrical wall formulas. A normally incident wave in air reaches copper with conductivity 58 MS/m. The model uses vacuum permittivity and permeability, a 12-skin-depth copper region and a same-clock 18-skin-depth depth check. The incident side uses a matched air-loss ramp. Electric and staggered magnetic probes measure the copper propagation constant, surface impedance, reflection and transmission.
+
+For angular frequency `ω`, the conductive half-space reference is `γ = sqrt(j ω μ (σ + j ω ε))`, `Z_s = j ω μ / γ`, and `δ = 1 / real(γ)`. At 5 GHz this gives `Z_s = (18.448067321 + j18.448067232) mΩ` and `δ = 0.934590008 µm`. The finest result gives `(18.450544279 + j18.438168687) mΩ`. Its real part differs by 0.013427% from the wall resistance used in the cavity formula.
+
+| Case | Native cells | Planned step / fs | Steps at exact −74 dB | Skin depth / µm |
+| --- | ---: | ---: | ---: | ---: |
+| n4 | 2,268 | 0.623491341 | 7,075,875 | 0.929945339 |
+| n6 | 2,502 | 0.415660894 | 12,878,138 | 0.932267120 |
+| n8 | 2,727 | 0.311745671 | 20,378,520 | 0.932983030 |
+| n8, 18 skin depths | 3,159 | 0.311745671 | 13,019,610 | 0.932986154 |
+
+| Quantity | Fine target error | n4→n6 | n6→n8 | Independent depth change |
+| --- | ---: | ---: | ---: | ---: |
+| Skin depth | 0.171945% | 0.248428% | 0.076601% | 0.000334% |
+| Complex propagation constant | 0.185091% | 0.252508% | 0.077546% | 0.008012% |
+| Complex surface impedance | 0.054755% | 0.175242% | 0.060459% | 0.167366% |
+| Complex reflection, absolute | 0.000216952 | 0.000019282 | 0.000041150 | 0.000092281 |
+| Complex transmission | 0.468575% | 0.830819% | 0.281020% | 0.015135% |
+
+All four Windows CPU captures use bundled rc3 and one thread. The source, probe tails, target, both mesh comparisons and depth check pass the fixture gates. The planar comparison qualifies the wall surface impedance at 5 GHz. The rectangular conducting-sheet Q measurements use the finite wall surrogate.
+
+### Copper surface reproduction
+
+Use [the copper fixture in #439](https://github.com/ismailakdag/fairbeam/pull/439) at `f7f2a5c9`. Save the script as `copper_surface_5ghz.py` and run the cases in series from `python/` with the bundled rc3 bindings.
+
+```powershell
+$studyRoot = Join-Path $env:TEMP ('fairbeam-copper-5ghz-' + [guid]::NewGuid())
+foreach ($case in @('n4', 'n6', 'n8', 'n8-deep')) {
+    python copper_surface_5ghz.py $studyRoot --acquire $case
+    if ($LASTEXITCODE -ne 0) { throw 'Copper acquisition failed' }
+}
+python copper_surface_5ghz.py $studyRoot
+```
+
+```python
+"""Use the pinned copper half-space fixture at the 5 GHz cavity frequency."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+from tests import test_copper_halfspace as f
+
+
+FREQUENCY, SIGMA = 5e9, 5.8e7
+OMEGA = 2*math.pi*FREQUENCY
+GAMMA = complex(np.sqrt(1j*OMEGA*f.MUE0*(SIGMA+1j*OMEGA*f.EPS0)))
+SKIN_MM = 1000/GAMMA.real
+IMPEDANCE = 1j*OMEGA*f.MUE0/GAMMA
+CASES = {'n4': (4, 12, 6e-9), 'n6': (6, 12, 12e-9),
+         'n8': (8, 12, 12e-9), 'n8-deep': (8, 18, 12e-9)}
+AIR_PLANES = {'air_outer': -15., 'air_inner': -7.5}
+
+
+def grid(case):
+    resolution, depth, _ = CASES[case]
+    dz = SKIN_MM/resolution
+    air = -f.graded(6., dz, .5)[::-1]
+    z = np.r_[np.arange(-86., -6., .5), air, np.arange(1, depth*resolution+1)*dz]
+    xy = np.linspace(-.8, .8, 3)
+    dt = .8*min(np.min(np.diff(z)), np.min(np.diff(xy)))*1e-3/f.C0
+    return xy, z, dt
+
+
+def build(case):
+    xy, z, dt = grid(case)
+    steps = math.ceil(CASES[case][2]/dt)
+    model = f.Simulation(.75*FREQUENCY, 1.7*FREQUENCY,
+        boundaries=['PMC', 'PMC', 'PEC', 'PEC', 'MUR', 'PEC'],
+        end_criteria_db=f.END_DB, max_timesteps=steps)
+    for axis, lines in zip('xyz', (xy, xy, z), strict=True):
+        model.mesh.AddLine(axis, lines)
+    model.fdtd.SetTimeStep(dt)
+    model.fdtd.SetOverSampling(12)
+    lo, hi = xy[0], xy[-1]
+    model.csx.AddMaterial('bulk_copper', epsilon=1., mue=1., kappa=SIGMA).AddBox(
+        [lo, lo, 0.], [hi, hi, z[-1]], priority=1)
+    model.csx.AddExcitation('air_source', exc_type=0, exc_val=[0., 1., 0.]).AddBox(
+        [lo, lo, -49.], [hi, hi, -49.])
+    for name, (kind, plane) in f.probes(z).items():
+        transverse = 0. if kind == 2 else .4
+        point = [transverse, transverse, plane]
+        model.csx.AddProbe(name, p_type=kind).AddBox(point, point)
+    intervals = np.linspace(-86., -67., 20)
+    scale = 20./(.019)
+    for index, (start, stop) in enumerate(zip(intervals[:-1], intervals[1:], strict=True)):
+        alpha = scale*((-67.-(start+stop)/2)/19.)**3
+        model.csx.AddMaterial(f'matched_air_{index}', epsilon=1., mue=1.,
+            kappa=float(f.EPS0*f.C0*alpha), sigma=float(f.MUE0*f.C0*alpha)).AddBox(
+            [lo, lo, start], [hi, hi, stop], priority=2)
+    return model
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('--acquire', choices=CASES)
+    args = parser.parse_args()
+    with patch.multiple(f, FREQUENCY=FREQUENCY, OMEGA=OMEGA, SIGMA=SIGMA, GAMMA=GAMMA,
+                        SKIN_MM=SKIN_MM, METAL_IMPEDANCE=IMPEDANCE, CASES=CASES,
+                        AIR_PLANES=AIR_PLANES, grid=grid, build=build):
+        if args.acquire:
+            f.run_case(args.acquire, args.root)
+        else:
+            result = f.compare(args.root)
+            values, _ = f.read('n8', args.root)
+            impedance = values['impedance'].mean()
+            result['surface_impedance_ohm'] = [float(impedance.real), float(impedance.imag)]
+            print(json.dumps(result, indent=2, allow_nan=False))
+
+
+if __name__ == '__main__':
+    main()
+```
 
 ## Cylindrical combined-loss decay for 6.4
 
@@ -903,8 +1025,15 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 ## Exclusions and deferred work
 
 - The original 5 GHz targets for 6.2 (p. 283) remain open. The boxed frequency error is 1.017947% against a 1% limit. The open geometry gives 4.577298097 GHz at n8. The qualified dielectric Q scopes use their measured pole frequencies. [Full boxed comparison](https://github.com/ismailakdag/fairbeam/pull/81)
-- 6.5 / 297. The earlier open dielectric-resonator cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. The later fixed-profile cylindrical PML correction reduced the independent 30 to 40 mm clearance Q change from 4.699046% to 0.070904%. That boundary control passes its 2% limit. The radiating resonator still lacks an exact open reference and a physical radiation/dielectric-Q partition. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348) and [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
-- The conductor-only TE011 individual-terminal fit criterion remains open for the longer azimuth record. The common-time frequency and Q scope uses the sheet surrogate. Spatially resolved bulk-copper loss and external/radiation-Q partitions require separate measurements.
+- 6.5 / 297. The earlier open dielectric-resonator cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. The later fixed-profile cylindrical PML correction reduced the independent 30 to 40 mm clearance Q change from 4.699046% to 0.070904%. That boundary control passes its 2% limit. The absolute open resonance and total Q still need an independent reference and mesh qualification. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348) and [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
+
+  On the corrected 48,768-cell open mesh, varying the lossless relative permittivity from 94.05 to 95.95 gave poles at 3.327378956 and 3.294882131 GHz with Q 149.119210 and 153.375747.
+  Both runs used a 0.289759641 ps clock, one CPU thread, the same source, and a natural −70 dB stop.
+  The centered slope of the complex pole `w = 2*pi*f + j*pi*f/Q`, multiplied by
+  `-j*sigma/(eps0*w)` at the nominal pole, predicts added damping of 9.710981e6 1/s for `sigma = 0.0166445285 S/m`.
+  The matched lossy and lossless nominal pair gives 9.690283e6 1/s, a 0.214% difference, and the predicted and measured frequency shifts are −14.654 and −14.939 kHz.
+  This first-order dielectric-loss check uses one mesh and remains outside the accepted scopes.
+- The conductor-only TE011 individual-terminal fit criterion remains open for the longer azimuth record. The common-time frequency and Q scope uses the sheet surrogate. Cavity decay with spatially resolved bulk copper, along with external and radiation Q, remains open.
 - 6.7 / 308 and 6.8 / 311 are symbolic perturbation/calculation examples without a specified numerical geometry; no new FDTD is required.
 - Physical microstrip coupling, substrate/gap fringing, practical feeds and arbitrary Designer measurements are outside 6.6's declared circuit scope.
 

@@ -792,6 +792,8 @@ sınırlarını sağlar; asimptotik yakınsama sırası iddia edilmez.
 
 Dikdörtgen iletken levha karşılaştırması, TE101 ve TE102 frekanslarını ve
 yüksüz Q değerlerini üç mesh ve ayrı arka PEC destek kontrolleriyle kaydeder.
+5 GHz bakır yarı uzay karşılaştırması, duvar kaybı formülündeki yüzey
+empedansını sınar.
 Silindirik TE011 karşılaştırması, dielektrik ve iletken levha kayıplarının
 birlikte ölçümünü ayrı arka destek ve azimut kontrolleriyle kaydeder.
 
@@ -802,7 +804,7 @@ değerleri, ölçülen frekanslarda dağıtılmış hat referanslarıyla uyuşur
 levha kayıplı modelinde frekans ve Q, ortak gözlem aralığındaki sınırları
 sağlar. Daha uzun azimut kaydı, kendi son penceresinde artık sınırını aşar.
 
-Açık dielektrik rezonatör Q'su, hacimsel bakır kaybı, gerçek
+Açık dielektrik rezonatör Q'su, hacimsel bakır boşluk sönümü, gerçek
 kuplaj boşlukları ve ölçülmemiş harici/radyasyon Q payları kapsam dışında kalır.
 Örnek 6.7/6.8 yalnız hesap içerir. Kayıt fikstür PR'larını ve çoğaltma
 komutlarını bağlar; galeri modeli, üretilmiş paket veya kitap içeriği eklemez.
