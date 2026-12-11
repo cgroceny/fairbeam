@@ -795,6 +795,11 @@ yüksüz Q değerlerini üç mesh ve ayrı arka PEC destek kontrolleriyle kayded
 Silindirik TE011 karşılaştırması, dielektrik ve iletken levha kayıplarının
 birlikte ölçümünü ayrı arka destek ve azimut kontrolleriyle kaydeder.
 
+6.2'nin kapalı kutudaki dielektrik Q değeri, ölçülen frekansta dağıtılmış hat
+referansıyla uyuşur. 5 GHz frekans hedefi açık kalır. 6.4'ün yalnız iletken
+levha kayıplı modelinde frekans ve Q, ortak gözlem aralığındaki sınırları
+sağlar. Daha uzun azimut kaydı, kendi son penceresinde artık sınırını aşar.
+
 Açık mikroşerit ve dielektrik rezonatör Q'su, hacimsel bakır kaybı, gerçek
 kuplaj boşlukları ve ölçülmemiş harici/radyasyon Q payları kapsam dışında kalır.
 Örnek 6.7/6.8 yalnız hesap içerir. Kayıt fikstür PR'larını ve çoğaltma

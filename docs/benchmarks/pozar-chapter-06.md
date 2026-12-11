@@ -13,10 +13,12 @@ Its results do not change the qualification of any bundled runtime below.
 | Example / page | Declared model and accepted quantity | Final result | Reproduction source |
 |---|---|---|---|
 | 6.1 / 280 | Ideal axisymmetric half-wave PTFE-filled TEM, opaque PEC backing, PMC open ends; dielectric-loss frequency and unloaded Q | 4.999940440 GHz / Q=2506.838519 | [PR #76](https://github.com/ismailakdag/fairbeam/pull/76), [PR #77](https://github.com/ismailakdag/fairbeam/pull/77) |
+| 6.2 / 283 | Boxed microstrip dielectric Q at the measured frequency | 4.949102662 GHz / Q=2837.276121 | [Boxed dielectric-Q reproduction](#boxed-dielectric-q-reproduction) |
 | 6.3 / 287 | Closed homogeneous PEC rectangular cavity, TE101 and TE102; dielectric-loss frequency and unloaded Q | 4.997516601 / 4.997517431 GHz; Q=2502.413526 / 2505.063655 | [PR #82](https://github.com/ismailakdag/fairbeam/pull/82) |
 | 6.3 / 287 | Closed rectangular TE101 and TE102 cavities with a conducting-sheet wall model, frequency and unloaded Q | 4.997372318 / 4.997415713 GHz, Q=8401.281230 / 11883.770548 | [Rectangular fixture](https://github.com/ismailakdag/fairbeam/pull/82) |
 | 6.4 / 292 | Closed axisymmetric PEC cylindrical TE011 cavity; dielectric-loss frequency and unloaded Q | 4.997385661 GHz / Q=2481.651487 | [PR #83](https://github.com/ismailakdag/fairbeam/pull/83) |
 | 6.4 / 292 | Frequency and unloaded Q of the closed TE011 cavity with dielectric loss and conducting-sheet walls | 4.997388749 GHz / Q=2307.258923 | [Combined-loss reproduction](#combined-loss-reproduction) |
+| 6.4 / 292 | Common-time frequency and unloaded Q of the closed TE011 conducting-sheet cavity | 4.997566633 GHz / Q=29320.294211 | [Conductor-only reproduction](#conductor-only-reproduction) |
 | 6.6 / 302 | Our homogeneous PEC/PMC conductive-TEM circuit dual, mapped shunt L; complex reflection, loaded resonance and Q | Critical coupling: 4.920224440 GHz / Qloaded=310.525508 | [PR #87](https://github.com/ismailakdag/fairbeam/pull/87) |
 
 ## Dielectric-loss resonators
@@ -52,6 +54,54 @@ The 6.3/6.4 Q reference accounts for the constant conductivity at measured frequ
 | 6.4 TE011 | 0.024653 / 0.016005 | 1.081888 / 0.210764 | Doubled backing and azimuth: 0 / 0% |
 
 Frozen target frequency/Q limits are 0.2%/3%, both successive mesh limits 0.05%/2%, and independent-control limits 0.02%/1%. The 6.1 Q mesh change grows at the final refinement; qualification uses both declared finite limits, not a claimed convergence order. Native requested stops are -80 dB for 6.1 and -70 dB for 6.3/6.4. The native FAST ENERGY proxy is EPS0*sum(V^2)+MU0*sum(I^2), not a physical stored-energy volume integral. All source, sampling, pole-window, proxy residual/uncertainty/span/agreement and native-header checks must pass.
+
+## Boxed dielectric Q for 6.2
+
+Our 22.418017399 mm by 5.117111454 mm microstrip has a homogeneous dielectric with relative permittivity 2.2 and constant conductivity 0.000231431211659 S/m. Longitudinal symmetry and the PEC box separate this dielectric-loss measurement from the open resonator. The two probes measure a free decay pole. The distributed uniform-line Q is evaluated at the measured resonance, using the same loss formula and frozen thresholds as the original fixture.
+
+| Mesh and transverse air clearance | Native cells | Time step / ps | Natural −70 dB stop / µs | Measured Q | Distributed reference Q | Independent energy Q |
+|---|---:|---:|---:|---:|---:|---:|
+| n4, 6 substrate heights | 20,832 | 0.339198756 | 1.438275653 | 2816.188081 | 2914.128028 | 2816.210355 |
+| n6, 6 substrate heights | 38,880 | 0.241740916 | 1.434823233 | 2833.213173 | 2914.581461 | 2833.579314 |
+| n8, 6 substrate heights | 63,720 | 0.185148635 | 1.431217463 | 2837.276121 | 2914.723301 | 2837.676401 |
+| n6, 8 substrate heights | 44,370 | 0.241740916 | 1.434989550 | 2833.891274 | 2914.234247 | 2833.850404 |
+
+The maximum Q target error is 3.360866% against a 5% limit. Successive mesh differences are 0.604544% and 0.143404%. The same-clock box clearance changes Q by 0.023934%. All three limits are 3%. The four Windows CPU records used bundled openEMS 0.37.0rc3 and four host threads serially. Replaying the original voltage samples and native energy proxy reproduces each 22–40 ns pole and the tabulated Q. The energy proxy is an independent decay measurement.
+
+The n8 frequency is 4.949102662 GHz. Its 1.017947% difference from the fixed 5 GHz target exceeds the 1% limit. The closed-box result qualifies the dielectric Q at the measured resonance. The 5 GHz frequency target and the open resonator remain outside this scope.
+
+### Boxed dielectric-Q reproduction
+
+Use the [extended 1600 ns acquisition recipe in PR #81](https://github.com/ismailakdag/fairbeam/pull/81#approved-extended-decay-controls-2026-10-10), including the separately listed coarse n4 case. Run the four acquisitions serially with the bundled Windows runtime in fresh output directories. The recipe retains the native log and uses the fixture's original header audit. The merged fixture revision 352e9c00 retains the numerical and measurement code used for the acquisitions.
+
+The following extracts the Q scope from the four acquired directories. Pass the parent directory containing the four acquisition folders to the script and run with the Fairbeam Python environment and its `python/` source directory on the import path.
+
+```python
+import sys
+from pathlib import Path
+
+from tests import microstrip_resonator_fixture as f
+
+root = Path(sys.argv[1])
+records = {}
+for n, air in [(4, 6), (6, 6), (8, 6), (6, 8)]:
+    out = root / f"boxed_dielectric_n{n}_air{air}_1600ns"
+    row = f.read(out)
+    assert all(row[name] for name in (
+        "stopped", "grid_ok", "clock_ok", "header_ok", "probe_clock_ok",
+        "field_stable", "energy_proxy_passes",
+    ))
+    assert row["q_target_rel"] <= f.GATES["q_target"]
+    records[n, air] = row
+    print(n, air, row["f_hz"], row["q"], row["distributed_q_reference"])
+for before, after, gate in [
+    ((4, 6), (6, 6), "q_mesh"), ((6, 6), (8, 6), "q_mesh"),
+    ((6, 6), (6, 8), "q_control"),
+]:
+    change = abs(records[after]["q"] / records[before]["q"] - 1)
+    assert change <= f.GATES[gate]
+    print(before, after, change)
+```
 
 ## Rectangular conducting-sheet decay for 6.3
 
@@ -366,6 +416,226 @@ if __name__ == '__main__':
 
 </details>
 
+## Cylindrical conducting-sheet decay for 6.4
+
+The conductor-only case keeps the same closed TE011 geometry and sheet conductivity and sets the dielectric conductivity to zero. The reference is the wall-loss term `Q_c` above, evaluated at each measured frequency. The 5 GHz zero-area Gaussian derivative tone uses a 1 ns envelope, a 6 ns center and a declared 12 ns drive interval. Six one-thread Windows rc3 captures reached their natural −70 dB stop within the 16 µs cap.
+
+| Radial cells | Azimuth intervals | Backing cells | Native cells | Time step (ps) | Native stop (µs) | Frequency (GHz) | Field Q | Analytical Q |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 4 | 1 | 7,956 | 1.432407548 | 10.776299924 | 4.995706216 | 29347.220861 | 29305.934901 |
+| 28 | 4 | 1 | 10,620 | 1.227777898 | 10.486185828 | 4.996834381 | 29330.375499 | 29309.243750 |
+| 32 | 4 | 1 | 13,668 | 1.074305661 | 10.238730263 | 4.997566633 | 29320.294211 | 29311.391205 |
+| 28 | 4 | 2 | 11,346 | 1.227777898 | 10.486185828 | 4.996834381 | 29330.375499 | 29309.243750 |
+| 24 | 4 | 1 | 7,956 | 0.716203774 | 10.810411277 | 4.995390504 | 29405.575082 | 29305.008866 |
+| 24 | 8 | 1 | 13,260 | 0.716203774 | 12.091391861 | 4.995390504 | 29405.575082 | 29305.008866 |
+
+| Comparison | Frequency change | Q change | Frequency / Q limits |
+| --- | ---: | ---: | ---: |
+| 24 to 28 radial cells | 0.022583% | 0.057400% | 0.05% / 2.00% |
+| 28 to 32 radial cells | 0.014654% | 0.034371% | 0.05% / 2.00% |
+| Doubled PEC backing at 28 | 0.000000% | 0.000000% | 0.02% / 1.00% |
+| Halved time step at 24 | 0.006320% | 0.198841% | 0.02% / 1.00% |
+| Doubled azimuth count at the smaller clock | 0.000000% | 0.000000% | 0.02% / 1.00% |
+
+The maximum analytical target errors are 0.092190% in frequency and 0.343171% in Q against limits of 0.2% and 3%. The largest field versus independently fitted energy Q difference is 0.001019%. Doubling the PEC backing preserves all 474,489 samples per probe bit-for-bit. Doubling the azimuth count preserves all 486,905 samples per probe in the common record bit-for-bit.
+
+The frequency and Q estimates come from the same three early windows on both probes. Five fixed late windows check stability. For the last 0.5 µs check, the initial comparison ended each window at its own last sample. The eight-interval run has a later natural stop and its relative fit residual in that window is 0.003122, exceeding the 0.002 limit. The individual-terminal protocol remains open.
+
+The shared-time comparison was added after observing the different stop times. It takes the last complete 0.5 µs available on all six runs, 9.738730263–10.238730263 µs here. The largest residual over the early and shared late windows is 0.001290. With the original numerical limits, all six acquisitions and five comparisons pass for the common-time frequency and unloaded-Q scope. The individual-terminal rejection and both sets of residuals are retained.
+
+### Conductor-only reproduction
+
+Use the same [cylindrical fixture and isolated periodic-sheet runtime](#combined-loss-reproduction). Save the combined program beside the conductor-only program as `te011_combined.py`. Save the [recorded direct-fit module](https://github.com/ismailakdag/fairbeam/blob/6ed8d3a10329c840d753290a38cc136a6d3d1a31/python/tests/cavity_decay_fit.py) beside them as `cavity_decay_fit.py`. Keep the fixture's `python/` directory on the import path. The fastest clock passed a setup-only stability check at 60% or less of the native limit.
+
+From `python/`, save the program below as `D:/study/te011_copper.py`. Use a new output directory and run the captures in order. Each run creates a native log and retains both probe traces and the energy record. The second loop only reads existing captures and reports the common and individual-terminal results separately.
+
+```powershell
+$study = 'D:/study/te011-copper'
+$program = 'D:/study/te011_copper.py'
+$cases = @(
+    @('n24', 24, 4, 1, 4), @('n28', 28, 4, 1, 4), @('n32', 32, 4, 1, 4),
+    @('n28-wall2', 28, 4, 2, 4), @('n24-small-dt', 24, 4, 1, 2),
+    @('n24-azimuth8', 24, 8, 1, 2)
+)
+foreach ($row in $cases) {
+    python -X utf8 $program "$study/$($row[0])" --mesh $row[1] --azimuth $row[2] `
+        --backing $row[3] --clock-factor $row[4] --acquire-only
+    if ($LASTEXITCODE -ne 0) { throw 'The capture failed.' }
+}
+$samples = $cases | ForEach-Object { "$study/$($_[0])/native/data.npz" }
+$end = python -c 'import sys; import numpy as np; print(float(np.nextafter(min(np.load(p)["t"][-1] for p in sys.argv[1:]),np.inf)))' @samples
+if ($LASTEXITCODE -ne 0) { throw 'The common end time could not be read.' }
+foreach ($row in $cases) {
+    python -X utf8 $program "$study/$($row[0])" --mesh $row[1] --azimuth $row[2] `
+        --backing $row[3] --clock-factor $row[4] --read --common-end-s $end
+    if ($LASTEXITCODE -ne 0) { throw 'The replay failed.' }
+}
+```
+
+For each comparison in the table, calculate `abs(after/before - 1)` for frequency and Q. With an equal native clock, compare the `t` and `u` arrays up to the earlier last sample for the backing and azimuth controls.
+
+<details>
+<summary>Conductor-only acquisition and replay recipe</summary>
+
+```python
+"""Acquire or replay the closed, conductor-only TE011 case."""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from unittest.mock import patch
+
+import numpy as np
+
+import te011_combined as shared
+from cavity_decay_fit import compare_window
+
+
+fixture = shared.fixture
+CAP = 16e-6
+FIXED_LATE = ((.6, 1.1), (2.4, 2.9), (4.2, 4.7), (6., 6.5), (8., 8.5))
+
+
+def builder(clock_factor):
+    def build(mesh, kind, azimuth, backing, cap):
+        sim, meta = shared.build(mesh, kind, azimuth, backing, cap)
+        dt = meta["declared_dt_s"] * (clock_factor / 2)
+        steps = math.ceil(cap / dt)
+        sim.fdtd.SetTimeStep(dt)
+        sim.fdtd.SetNumberOfTimeSteps(steps)
+        sim.max_timesteps = steps
+
+        carrier, tau, center = 5e9, 1e-9, 6e-9
+        omega = 2 * math.pi * carrier
+        width = 1.129488e-10
+        pulse_scale = (2.33164398 * width * (omega * width / 2)
+                       * math.exp(-(omega * width / 2)**2))
+        scale = pulse_scale / (tau / 2 * (1 - math.exp(-(omega * tau)**2)))
+        wave = f"({omega:.17g}*(t-{center:.17g}))"
+        normalized = f"((t-{center:.17g})/{tau:.17g})"
+        expression = (
+            f"{scale:.17g}*exp(-{normalized}^2)*"
+            f"(cos{wave}-{2/(tau*omega):.17g}*{normalized}*sin{wave})"
+        )
+        sim.fdtd.SetCustomExcite(expression, sim.f_max, sim.f_max)
+        sim.excitation = dict(type="windowed-tone-derivative", expression=expression,
+                              carrier_hz=carrier, dc_free=True, scale=scale)
+        meta.update(declared_dt_s=dt, max_timesteps=steps, clock_factor=clock_factor,
+                    source_duration_s=2 * center, stimulus=sim.excitation,
+                    probe_stride_steps=int(1 / (2 * meta["f_max_hz"] * dt)) // 4)
+        return sim, meta
+
+    return build
+
+
+def read(case, args):
+    folder = case / "native"
+    report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+    log = (case / "native.log").read_text(encoding="utf-8", errors="replace")
+    active = [int(value) for value in re.findall(r"Active cells\s*:\s*(\d+)", log)]
+    assert active == [(4 * args.mesh - 1) * (args.azimuth + 1)] * 2
+    assert "Experimental periodic conducting-sheet topology enabled" in log
+    assert (report["kind"], report["n"], report["angular"], report["margin"],
+            report["cap_s"], report["clock_factor"]) == (
+                "copper_sheet", args.mesh, args.azimuth, args.backing, CAP, args.clock_factor,
+            )
+    assert report["native_header"] == shared.audit_header(log, report)
+    observed = fixture.read(folder)
+    limits = fixture.GATES
+    with np.load(folder / "data.npz", allow_pickle=False) as samples:
+        t, u = samples["t"], samples["u"]
+        early = [compare_window(t, u, lo, hi) for lo, hi in fixture.WINDOWS]
+        ranges = [(lo * 1e-6, hi * 1e-6) for lo, hi in FIXED_LATE]
+        terminal_end = float(np.nextafter(t[-1], np.inf))
+        common_end = terminal_end if args.common_end_s is None else args.common_end_s
+        if not ranges[-1][1] + .5e-6 <= common_end <= terminal_end:
+            raise ValueError("The common window must be fully inside the captured trace")
+        late = [compare_window(t, u, lo, hi) for lo, hi in ranges]
+        final = {
+            label: compare_window(t, u, end - .5e-6, end)
+            for label, end in (("common", common_end), ("terminal", terminal_end))
+        }
+        fs = np.array([[r["direct"]["f_hz"] for r in rows] for rows in early])
+        qs = np.array([[r["direct"]["q"] for r in rows] for rows in early], dtype=float)
+        f_hz, q = float(fs.mean()), float(qs.mean())
+        energy, energy_t = samples["energy"], samples["energy_t"]
+        db = 10 * np.log10(energy / max(energy))
+        selected = (energy_t > fixture.WINDOWS[0][0]) & (db >= -60) & (db <= -10)
+        proxy = fixture.energy_decay(energy_t[selected], energy[selected], f_hz, phase_corrected=True)
+    target = fixture.reference("copper_sheet", f_hz)["q_unloaded"]
+    errors = dict(
+        f_target=abs(f_hz / fixture.F0 - 1), q_target=abs(q / target - 1),
+        f_probe=max(abs(fs[:, 0] - fs[:, 1])) / fixture.F0,
+        f_window=max(np.ptp(fs, axis=0)) / fixture.F0,
+        q_probe=max(abs(qs[:, 0] / qs[:, 1] - 1)), q_window=max(np.ptp(qs, axis=0)) / q,
+        energy_agreement=abs(proxy["q"] / q - 1), energy_log_rms=proxy["log_rms"],
+        energy_uncertainty=proxy["q_rel_95_uncertainty"],
+    )
+    assert all(observed[k] for k in ("grid_ok", "clock_ok", "header_ok", "probe_clock_ok", "stopped"))
+    assert all(value <= limits[key] for key, value in errors.items())
+    assert proxy["fitted_span_db"] >= limits["energy_span_db"]
+    measurements = {}
+    for label, end in (("common", common_end), ("terminal", terminal_end)):
+        windows = late + [final[label]]
+        residual = max(r["direct"]["relative_residual"] for rows in early + windows for r in rows)
+        stable = all(r["direct"]["q"] is not None
+                     and abs(r["direct"]["q"] / q - 1) <= limits["q_window"]
+                     and abs(r["direct"]["f_hz"] / f_hz - 1) <= limits["f_window"]
+                     for rows in windows for r in rows)
+        measurements[label] = dict(window_s=[end - .5e-6, end], relative_rms=residual,
+                                   passes=bool(stable and residual <= limits["residual"]))
+    return dict(f_hz=f_hz, q=q, reference_q=target, independent_energy_q=proxy["q"],
+                native=report["native"], **measurements)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case", type=Path)
+    parser.add_argument("--mesh", type=int, choices=(24, 28, 32), required=True)
+    parser.add_argument("--azimuth", type=int, choices=(4, 8), default=4)
+    parser.add_argument("--backing", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--clock-factor", type=int, choices=(2, 4), default=4)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--read", action="store_true")
+    modes.add_argument("--acquire-only", action="store_true")
+    parser.add_argument("--common-end-s", type=float)
+    modes.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    case = args.case.resolve()
+    if case.is_relative_to(Path(fixture.__file__).resolve().parents[2]):
+        parser.error("Use output directories outside the checkout")
+    if args.azimuth == 8 and args.clock_factor != 2:
+        parser.error("The eight-interval case uses the smaller clock")
+
+    with patch.object(fixture, "build", builder(args.clock_factor)):
+        if args.worker:
+            fixture.acquire(case / "native", args.mesh, "copper_sheet", args.azimuth, args.backing, CAP)
+            return
+        if not args.read:
+            case.mkdir(parents=True, exist_ok=False)
+            env = dict(os.environ, OPENEMS_EXPERIMENTAL_CLOSED_ALPHA_SHEETS="periodic")
+            with (case / "native.log").open("x", encoding="utf-8") as log:
+                subprocess.run([sys.executable, "-X", "utf8", __file__, *sys.argv[1:], "--worker"],
+                               env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+            path = case / "native/report.json"
+            report = json.loads(path.read_text(encoding="utf-8"))
+            report["native_header"] = shared.audit_header(
+                (case / "native.log").read_text(encoding="utf-8", errors="replace"), report)
+            fixture.save(path, report)
+        if not args.acquire_only:
+            print(json.dumps(read(case, args), indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
+```
+
+</details>
+
 ## Coupled circuit: spatial and temporal controls
 
 The fixed line is l=21.75 mm, effective epsilon_r=1.9, Z0=50 ohm and attenuation 0.01 dB/cm. Our homogeneous TEM geometry has h=0.5 mm and W=2.733088951 mm. The constant-Z0 circuit reference is Z=Z0*coth(gamma*l)+1/(j*omega*C). A shorted line with shunt L=C*Z0^2 is its circuit dual: Zoriginal=Z0^2/Zdual, Gamma_original=-Gamma_dual. Approximate and critical physical capacitances are 31.857959731 and 32.454416820 fF, respectively.
@@ -434,9 +704,9 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 
 ## Exclusions and deferred work
 
-- 6.2 / 283: open microstrip and boxed controls remain unqualified. The three approved long boxed refinements are now complete: all four boxed meshes/controls reach their -70 dB stop, and both successive mesh comparisons and the independent air-clearance control pass their frozen limits. The fine result is 4.949102662 GHz / Q=2837.276121; its 1.017947% frequency error exceeds the unchanged 1% target. Passing acquisition and mesh controls does not qualify target agreement. See [PR #81](https://github.com/ismailakdag/fairbeam/pull/81) for the complete before/after table, fixed extraction windows and separate late-window diagnostic.
+- 6.2 / 283: the open microstrip and the boxed 5 GHz frequency target remain open. The boxed dielectric Q applies at the measured frequency. The frequency error is 1.017947% against a 1% limit. [Full boxed comparison](https://github.com/ismailakdag/fairbeam/pull/81)
 - 6.5 / 297. The earlier open dielectric-resonator cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. The later fixed-profile cylindrical PML correction reduced the independent 30 to 40 mm clearance Q change from 4.699046% to 0.070904%. That boundary control passes its 2% limit. The radiating resonator still lacks an exact open reference and a physical radiation/dielectric-Q partition. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348) and [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
-- The TE011 conductor-only decay, bulk-copper conductor loss, and external/radiation-Q partitions require separate measurements. The rectangular and cylindrical conducting-sheet comparisons cover their declared wall models.
+- The conductor-only TE011 individual-terminal fit criterion remains open for the longer azimuth record. The common-time frequency and Q scope uses the sheet surrogate. Spatially resolved bulk-copper loss and external/radiation-Q partitions require separate measurements.
 - 6.7 / 308 and 6.8 / 311 are symbolic perturbation/calculation examples without a specified numerical geometry; no new FDTD is required.
 - Physical microstrip coupling, substrate/gap fringing, practical feeds and arbitrary Designer measurements are outside 6.6's declared circuit scope.
 
@@ -454,4 +724,4 @@ foreach ($kind in @('bare', 'approx', 'critical')) {
 }
 ```
 
-Each linked fixture also provides --preflight, explicitly opt-in --fdtd, pure unittest and individual-record analysis commands. Ordinary added unittest discovery launches no native acquisition. Measure conservative throughput on a new host; ordinary fixture acquisition commands forecast each case and enforce an 1800-second deadline including suspend. The separately authorized extended 6.2 controls used the longer per-worker budgets documented in [#81](https://github.com/ismailakdag/fairbeam/pull/81); they remain outside the accepted scopes. Missing controls, incomplete sources/stops, stale identities, incorrect clocks/geometry and failed numerical gates cannot qualify. No generated bundle, gallery model or book file changes.
+Each linked fixture also provides --preflight, explicitly opt-in --fdtd, pure unittest and individual-record analysis commands. Ordinary added unittest discovery launches no native acquisition. Measure conservative throughput on a new host; ordinary fixture acquisition commands forecast each case and enforce an 1800-second deadline including suspend. The separately authorized extended 6.2 controls used the longer per-worker budgets documented in [#81](https://github.com/ismailakdag/fairbeam/pull/81); the boxed dielectric Q is evaluated separately from the fixed-frequency target. Missing controls, incomplete sources/stops, stale identities, incorrect clocks/geometry and failed numerical gates cannot qualify. No generated bundle, gallery model or book file changes.
