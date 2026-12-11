@@ -792,6 +792,8 @@ sınırlarını sağlar; asimptotik yakınsama sırası iddia edilmez.
 
 Dikdörtgen iletken levha karşılaştırması, TE101 ve TE102 frekanslarını ve
 yüksüz Q değerlerini üç mesh ve ayrı arka PEC destek kontrolleriyle kaydeder.
+Silindirik TE011 karşılaştırması, dielektrik ve iletken levha kayıplarının
+birlikte ölçümünü ayrı arka destek ve azimut kontrolleriyle kaydeder.
 
 Açık mikroşerit ve dielektrik rezonatör Q'su, hacimsel bakır kaybı, gerçek
 kuplaj boşlukları ve ölçülmemiş harici/radyasyon Q payları kapsam dışında kalır.

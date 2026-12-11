@@ -1183,6 +1183,8 @@ pass their frozen limits; no asymptotic convergence order is claimed.
 
 The rectangular conducting-sheet comparison also records TE101 and TE102
 frequency and unloaded Q on three meshes with separate doubled-backing checks.
+The cylindrical TE011 comparison adds a combined dielectric and conducting-sheet
+loss result with separate backing and azimuth controls.
 
 Open microstrip and dielectric-resonator Q, bulk-copper loss, practical coupling
 gaps and unmeasured external/radiation-Q partitions remain excluded. Examples
