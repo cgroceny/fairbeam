@@ -1,6 +1,6 @@
 # Chapter 7: qualified coupled-stripline comparison scopes
 
-This record identifies examples by number and page and reports our own parameters, equations and measured results. It contains no textbook text, figures, tables, solution steps or PDF excerpts. Acquisitions used Fairbeam with bundled openEMS 0.37.0rc3 on Windows, serially with four threads. Raw records and immutable input manifests remain outside Git.
+This record identifies examples by number and page and reports our own parameters, equations and measured results. It contains no textbook text, figures, tables, solution steps or PDF excerpts. The qualified acquisitions used Fairbeam with bundled openEMS 0.37.0rc3 on Windows. The follow-up measurements identified as CUDA used Fairbeam's optional openEMS v0.37.0-beta1+gpu runtime. Acquisitions ran serially with four host threads. Raw records and immutable input manifests remain outside Git.
 
 Only the two thin-PEC scopes associated with Example 7.7, p. 355, are qualified here: lossless complex S/relative phase and constant-electric-conductivity complex S/relative phase/attenuation. They are not a certificate for the complete physical example, finite copper, frequency-independent wideband loss tangent, fabricated launches, infinite directivity or arbitrary Designer measurements. Qualification means finite sampled agreement with frozen gates, both prescribed mesh changes and independent controls; no asymptotic convergence order is claimed.
 
@@ -70,4 +70,80 @@ Use the full acquisition commands and fresh directories in PR #153 for both mate
 
 Examples 7.1 and 7.6 are calculation-only for this study. Wilkinson ([7.2, PR #89](https://github.com/ismailakdag/fairbeam/pull/89)), one-/multi-aperture guide couplers ([7.3, PR #91](https://github.com/ismailakdag/fairbeam/pull/91); [7.4, PR #133](https://github.com/ismailakdag/fairbeam/pull/133)), branch-line hybrid ([7.5, PR #151](https://github.com/ismailakdag/fairbeam/pull/151)), multi-section coupled stripline ([7.8, PR #154](https://github.com/ismailakdag/fairbeam/pull/154)) and ring hybrid ([7.9, PR #155](https://github.com/ismailakdag/fairbeam/pull/155)) are excluded from the accepted scopes until their own target, mesh, native stopping and independent controls pass. Their fixture PRs retain failures, pending controls and deferred refinements; no unqualified result is promoted here.
 
-Finite copper for 7.7 is also excluded. Resolving the smallest skin depth produces prospective updates far above the unapproved 30-minute-per-source budget. Constant kappa or a coarse sheet approximation cannot silently replace that finite-volume case.
+For the Wilkinson divider, the fixed n6 model was run with eight external cells at each face and PML_8, preserving its inner mesh, source, 0.339860298 ps time step and 40 ns cap. The MUR-to-PML change was 0.010078 in complex S against a 0.003 control limit. Both the original and half-width 100 Ω resistor contacts reached the time cap. The maximum magnitude error was 0.170474 and 0.167404, respectively, against the frozen 0.05 target. The 20 ns replay of the PML records differs from the full record by 3.66e-7 in complex S.
+
+In the original n6 layout, the wider output pad covers the entire return strip. A separate model sets the arm offset to 10.7405 mm, leaving 1.59 mm between the horizontal strip edge and the pad while preserving the prescribed 56.857166 mm arm path. With the same time step and 40 ns cap, the maximum magnitude error is 0.225523. These controls retain the original geometry's failed boundary and amplitude checks. The separated arm also leaves the target and convergence open. [Wilkinson fixture](https://github.com/ismailakdag/fairbeam/pull/89)
+
+For the single-aperture guide coupler, all four sources reached the −80 dB device energy threshold on each of three grids for the fixed geometry. The n64, n96 and n128 meshes had 1,507,155, 5,071,839 and 11,230,095 cells, respectively. The maximum complex S changes were 0.007403 and 0.005930 against a 0.005 mesh limit. At n128 the maximum coupling and isolation magnitude errors were 0.013970 and 0.028164 against 0.010 and 0.005. The same-grid n48 CPU and CUDA capture agreed on all eight probe traces and both source arrays at stored precision. The Fairbeam uniform-TE10 probe reference reduced the archived n32 near/far change from 0.073836 to 0.000195. The fine-grid changes after this correction were 0.006456 and 0.005729, both above the 0.005 limit. A separate same-grid diagnostic halved the radius, from 4.147 to 2.074 mm. After rescaling by the leading cubic radius dependence, the coupling and isolation differences fell to 0.009504 and 0.014334. The isolation still exceeds its limit in this diagnostic. [Single-aperture fixture](https://github.com/ismailakdag/fairbeam/pull/91)
+
+For the four-aperture guide coupler, the same n48 geometry was acquired with Gaussian bandwidths of 2.0 GHz and 1.65 GHz. The four-column complex S difference was 0.000244. Both runs had about 25.65 dB minimum directivity in the predeclared analytical window. The unchanged n64 geometry had a maximum coupling error of 0.070443 and isolation error of 0.017748. The n48-to-n64 change was 0.019685 in complex S and 0.003761 for the complex isolation in that window, compared with 0.005 and 0.0001 limits. The four n128 sources all reached −80 dB after 126,399 updates with 11,230,095 cells and a 0.171852 ps time step. The n96-to-n128 changes were 0.004841 in complex S and 0.002287 in complex isolation in the analytical window. Applying the existing uniform-TE10 probe reference gives 0.002462 and 0.001955, respectively. At n128 the original maximum coupling and isolation errors were 0.061695 and 0.015717 against 0.010 and 0.005. The minimum directivity was 26.056 dB against the 39.5 dB lower bound. The earlier complex-S transition, the isolation change and the reference targets remain open. A same-grid n64 control retained one of the original two distinct apertures at a time. Two source directions per aperture reached −80 dB. The assembled cross-guide sum differed from the full four-aperture matrix by 0.025595 in complex S. In the sum the maximum isolation error fell from 0.017748 to 0.007796 and the maximum coupling error rose from 0.070443 to 0.075575. This measures the effect of combining finite apertures and leaves both reference limits open. [Four-aperture fixture](https://github.com/ismailakdag/fairbeam/pull/133)
+
+For the branch-line hybrid, n6 and n8 each reached the −80 dB device energy threshold for all four excitations. Their grids contain 867,027 and 1,277,883 cells, and the time steps are 0.242287 ps and 0.152522 ps. The n5-to-n6 and n6-to-n8 complex S changes are 0.002576 and 0.002211. The respective relative-phase changes are 0.165310 and 0.195361 degrees. Both transitions pass the 0.005 and 0.5-degree limits. The n8 magnitude and relative-phase target errors are 0.144083 and 25.862499 degrees against 0.05 and 5 degrees. At n4 the same physical CPU and CUDA inputs give identical stored samples on all eight port traces.
+
+At 2.4 GHz separately measured straight 50-ohm and 35.355-ohm arms give impedances of 49.9264 + j0.1164 ohms and 35.4504 + j0.1160 ohms, respectively. The eight-node network with measured arm propagation and four finite feed lines places the joint reflection/isolation minimum at 2.364 GHz. The n4 field model places it at 2.544 GHz. The independent straight-line data leave the measured shift and target error unexplained.
+
+A separate n4 run measured three ports of one corner, preserving the nearby geometry and the original grid. Three excitations reached −80 dB. Connecting four measured corners with the independently measured lines moves the minimum to 2.532 GHz and reduces the magnitude difference from the full n4 model to 0.016910–0.026250 across two V/I planes and two current contours. The corresponding difference with ideal corner connections is 0.153423. The plane change is about 0.00917 in complex S against 0.003, and the apparent corner power reaches 1.0223 against 1.01. These controls identify a substantial junction contribution and leave the diagnostic and original target open. [Branch-line fixture](https://github.com/ismailakdag/fairbeam/pull/151)
+
+The 7.7 symmetry diagnostic retains the full vertical cross section and halves the transverse region on y=0. With a PEC at the electric mesh plane, the odd mode differs from the full n6 record by 0.00001035 in complex S and 0.002169% in modal impedance. The first even-mode model placed the two edge grid lines at y=0 and +0.127139 mm, producing differences of 0.009784 and 0.996178%. In the centered control, the first two lines sit at −0.127139 and +0.127139 mm, so the staggered PMC samples y=0. The complex S and impedance differences drop to 0.00009787 and 0.011270%. All six sources reached −100 dB. The single-grid comparison passes its predeclared reduction limits of 0.001 and 0.2%. [openEMS boundary placement](https://wiki.openems.de/index.php/FDTD_Boundary_Conditions.html)
+
+Finite copper for 7.7 remains outside the qualified scopes. An early 1.102185 fs plan exceeded the native 0.733529 fs stability bound before propagation. A 1,479,345-cell volume pilot used 0.573136 fs and recorded 261,718 updates in 85.557 seconds. Its 0.15 ns window measures throughput and precedes the 1.242 ns source completion time.
+
+For the three-section stripline, all four sources on n8 and n10 reached −100 dB. The n6-to-n8 and n8-to-n10 changes in complex S were 0.005094 and 0.003111 against 0.0025. At n10 the complex S and relative-phase target errors were 0.123747 and 0.624597 degrees against 0.005 and 0.5 degrees. The four n6 sources in the 15 ns control reached −110 dB. That control changed complex S by 0.00001367 and relative phase by 0.007145 degrees against 0.001 and 0.1 degrees. At the shared n6 clock all 40 CPU and CUDA field probes agreed at stored precision. The allocated source arrays differed only where CPU samples were zero and CUDA samples were below the float32 normal range.
+
+A separate n6 model extends the outer cross section through the two internal joins on the same mesh, clock and probes. The measured source reached −100 dB. A prior four-source symmetry test supplies the reconstruction. At 3 GHz the even and odd modal through phase errors change from −3.463 and −5.168 degrees to −0.01213 and −0.01218 degrees. The maximum complex error in the modal basis drops from 0.148180 to 0.002095. The result isolates a join contribution at n6. The original three-section geometry retains its target and mesh failures. [Three-section stripline fixture](https://github.com/ismailakdag/fairbeam/pull/154)
+
+The ring hybrid's n6 four-source cohort reaches −100 dB. At 3 GHz its output magnitudes for input 1 are 0.707096 and 0.707074 and the magnitude of the relative phase is 179.998 degrees. Across the band the complex S and relative-phase target errors are 0.102543 and 3.759227 degrees. The n4-to-n6 complex S change is 0.026616 against 0.0025. The maximum magnitude-only target difference at n6 is 0.025536, above the 0.005 complex S target limit by itself. A fixed-clock n4 CPU and CUDA capture agrees at stored precision on every field probe.
+
+The first n8 source reaches the 9 ns cap at 609,901 updates. Native energy drops to −75.65 dB before rising to −24.16 dB in the last emitted sample. The final-window RMS of all terminal voltage and current probes stays within 6.81e-5 and 4.57e-5 of the respective peak amplitudes. Truncating at 5.75 ns changes the voltage and current spectra by at most 1.06e-4 and 8.63e-5 of their respective largest amplitudes. The owned acquisition stops during readout after the native time cap and retains the raw records. This diagnostic leaves the fine ring energy gate open. [Ring hybrid fixture](https://github.com/ismailakdag/fairbeam/pull/155)
+
+## Fine-grid reproduction
+
+Run the test modules from the `python/` directory of the fixture source, using the [Fairbeam CUDA environment](../GPU.md#windows-with-an-nvidia-gpu-cuda) for the CUDA rows. The original fixture PRs supply the CPU plans, test commands and independent controls.
+
+| Follow-up | Fixture source | Changed acquisition setting |
+|---|---|---|
+| 7.3 | [Single-aperture fixture source](https://github.com/ismailakdag/fairbeam/pull/91) | Admit n64, n96 and n128 at the same source, planes and 60 ns cap. The separate radius control uses 2.074 mm at n128. |
+| 7.4 | [Four-aperture fixture source](https://github.com/ismailakdag/fairbeam/tree/e00e5b3604c9438fa8dadb192224037e930bd802) | Admit n64, n96 and n128 at 1.65 GHz Gaussian bandwidth. The separate n48 bandwidth control uses 2.0 GHz. |
+| 7.5 | [Branch-line fixture source](https://github.com/ismailakdag/fairbeam/tree/015154e88bde5f59b74a785997021a49b750c617) | Run the planned n6 and n8 hybrid inputs at 24 ns and CFL factor 0.7. |
+| 7.7 | [Coupled-stripline fixture source](https://github.com/ismailakdag/fairbeam/tree/934b2365587edb8f91cf0e4938d7dfd5090ba25b) | Fold the n6 transverse grid at y=0. For the even mode use the same first positive grid line and its mirror as the two edge lines. |
+| 7.8 | [Three-section fixture source](https://github.com/ismailakdag/fairbeam/tree/903a489022b20fd63195d7bdcde8135ae9e81735) | Use the planned n8 and n10 meshes. For the n6 time control keep its clock and set the cap to 15 ns with a −110 dB stop. |
+| 7.9 | [Ring fixture source](https://github.com/ismailakdag/fairbeam/tree/f0016d68311c7e435d20fc09eff8cf9d10e3e0fe) | Use the original n6 and n8 cylindrical inputs with a 9 ns cap. The n4 controls keep the declared separate boundary, angle, time and clock settings. |
+
+To repeat one fine four-aperture matrix, save the following as `four_aperture_n128.py` outside the checkout. Put the pinned fixture's `python/` directory first on `PYTHONPATH`. The program saves each native port waveform and writes the lowest directivity over the fixture's predeclared window.
+
+```python
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from tests import multihole_coupler_fixture as fixture
+
+root = Path('C:/study/four-aperture-n128')
+root.mkdir(parents=True, exist_ok=False)
+voltage, current = [], []
+with patch.object(fixture, 'MESHES', fixture.MESHES + (128,)):
+    for active_port in range(1, 5):
+        sim, _ = fixture.build(128, active_port)
+        bandwidth = 1.65e9
+        sim.fdtd.SetGaussExcite(fixture.F0, bandwidth)
+        sim.excitation = dict(type="gaussian", f0=fixture.F0, fc=bandwidth,
+                              f_min=fixture.F0 - bandwidth, f_max=fixture.F0 + bandwidth,
+                              dc_free=False)
+        raw = root / f'port{active_port}'
+        sim.run(str(raw), engine='gpu', threads=4, echo=True, dump_statistics=True)
+        for measurement in sim._port_objs:
+            measurement.CalcPort(str(raw), fixture.FREQUENCIES)
+        voltage.append([measurement.uf_tot for measurement in sim._port_objs])
+        current.append([measurement.if_tot for measurement in sim._port_objs])
+
+s, wave_quality = fixture.waves_to_s(np.asarray(voltage), np.asarray(current))
+c, i = fixture.reference()
+directivity, _ = fixture.directivity(s[:, 3, 0], s[:, 2, 0])
+print(wave_quality)
+print('Coupling error', np.max(abs(abs(s[:, 3, 0]) - abs(c))))
+print('Isolation error', np.max(abs(abs(s[:, 2, 0]) - abs(i))))
+print('Minimum window directivity', np.min(directivity[fixture.directivity_window()]))
+np.savez_compressed(root / 'matrix.npz', frequency_hz=fixture.FREQUENCIES, s=s)
+```
+
+The source and native energy receipts remain distinct from the numerical comparison. Check each port's stored timestep and native stop before replaying its mesh transition. The comparison computes diagnostic errors against the existing fixture thresholds.
