@@ -775,13 +775,15 @@ Hiçbir galeri modeli veya üretilmiş paket değişmez.
 
 ## 21. Bölüm 5 karşılaştırma kapsamları
 
-[Bölüm 5 kaydı](benchmarks/pozar-chapter-05.md), Örnek 5.3 ve 5.5–5.8 için ilan edilen
-hedef, ardışık mesh ve bağımsız sınır ölçütlerini sağlayan örneklenmiş ideal TEM
-kapsamlarını toplar. Sürekli geçişler ayrıca iki profil inceltme ölçütünü sağlar.
-Her bağımsız fikstür PR'ına ve çoğaltma komutlarına bağlantı verir.
+[Bölüm 5 kaydı](benchmarks/pozar-chapter-05.md), Örnek 5.3 ve 5.5–5.8'in ideal TEM
+kapsamlarını ve Örnek 5.2'nin 50 Ω düz mikroşerit kalibrasyonunu toplar. Bu sonuçlar
+hedef, ardışık ağ ve bağımsız sınır ölçütlerini sağlar. Düz hat ayrı zaman adımı
+kontrolünü, sürekli geçişler de iki profil inceltme kontrolünü geçer. Çoğaltma
+komutları kayıtta yer alır.
 
-Örnek 5.1, 5.2 ve 5.4, durdurma veya sayısal ölçütleri sağlamadığından kapsam dışındadır.
-Kesin Chebyshev/Klopfenstein dalgalanma sınırı, gerçek PCB yerleşimleri ve Designer'daki
+5.1'deki toplu elemanlı uyumlama, 5.2'deki yüklü paralel saplama ve 5.4'teki çift
+saplamalı uyumlama için duruş veya sayısal ölçütler henüz sağlanmadı. Kesin
+Chebyshev/Klopfenstein dalgalanma sınırı, gerçek PCB yerleşimleri ve Designer'daki
 genel ölçümler kabul edilen kapsamların dışındadır.
 
 ## 22. Bölüm 6 karşılaştırma kapsamları

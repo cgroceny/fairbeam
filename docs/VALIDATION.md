@@ -1168,13 +1168,14 @@ no new FDTD. No gallery model or generated bundle is changed.
 ## 21. Chapter 5 comparison scopes
 
 The [Chapter 5 record](benchmarks/pozar-chapter-05.md) collects the sampled ideal TEM
-scopes that meet the declared target, successive mesh and independent-boundary limits
-for Examples 5.3 and 5.5–5.8. Tapers also meet two profile-refinement limits.
-It links each independent fixture PR and its reproduction commands.
+scopes for Examples 5.3 and 5.5–5.8 and the 50 Ω straight microstrip calibration for
+Example 5.2. Each scope meets its target, successive mesh and independent boundary limits.
+The planar line also meets the separate time step control. Tapers meet two profile
+refinement limits. The record includes reproduction commands.
 
-Examples 5.1, 5.2 and 5.4 remain excluded because their stopping or numerical gates
-fail. Strict Chebyshev/Klopfenstein ripple compliance, practical PCB layouts and
-arbitrary Designer measurements are outside the accepted scopes.
+The lumped match in 5.1, the loaded shunt-stub match in 5.2 and the double-stub match in
+5.4 have open stopping or numerical gates. Strict Chebyshev/Klopfenstein ripple compliance,
+practical PCB layouts and arbitrary Designer measurements are outside the accepted scopes.
 
 ## 22. Chapter 6 comparison scopes
 
