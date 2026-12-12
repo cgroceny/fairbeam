@@ -17,6 +17,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 import numpy as np
 
@@ -80,6 +81,8 @@ def acquire_serial(out,n,rate=10.,**options):
             if name in options:
                 value=options[name]*1e9 if name=="cap_s" else options[name]
                 command += [flag,str(value)]
+        if options.get("late_notch"):
+            command.append("--late-notch")
         log_path=out/f"port{port}.log"
         start,wall=time.monotonic(),time.time()
         code,failure=None,None
@@ -195,6 +198,57 @@ class BranchlineControls(unittest.TestCase):
                 acquire_serial(out,8,65.,arm_design=f.CORNER_ESTIMATE)
             start.assert_not_called()
             self.assertFalse(out.exists())
+
+    def test_late_notch_changes_only_the_source_at_the_fixed_clock(self):
+        options=dict(arm_design=f.CORNER_ESTIMATE,cap_s=f.TIME_CAP_S,end_db=-90.)
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"input.xml"
+            for port in range(1,5):
+                inputs=[]
+                terms=[]
+                for notch in (False,True):
+                    sim,meta=f.build(f.CORNER_CONTROL_MESH,port,late_notch=notch,**options)
+                    sim.fdtd.Write2XML(str(path))
+                    root=ET.parse(path).getroot()
+                    terms.append(root.find("FDTD/Excitation").attrib.pop("Function"))
+                    for prop in root.findall("ContinuousStructure/Properties/*"):
+                        for color in list(prop):
+                            if color.tag in ("FillColor","EdgeColor"):
+                                prop.remove(color)
+                    inputs.append(ET.canonicalize(ET.tostring(root,encoding="unicode"),strip_text=True))
+                self.assertEqual(*inputs)
+                self.assertNotEqual(*terms)
+        dt=meta["declared_dt_s"]
+        delay=meta["excitation"]["delay_s"]
+        self.assertEqual(delay,426*dt)
+        self.assertAlmostEqual(.5/delay,4.844355e9,delta=2e6)
+        self.assertGreater(np.min(abs(np.cos(np.pi*f.FREQUENCIES*delay))),.39)
+        with self.assertRaisesRegex(ValueError,"n6 corner-estimate time control"):
+            f.build(4,1,late_notch=True,**options)
+
+    def test_late_notch_audits_the_complete_source_and_rejects_tampering(self):
+        _,meta=f.build(6,1,arm_design=f.CORNER_ESTIMATE,cap_s=f.TIME_CAP_S,end_db=-90.,late_notch=True)
+        dt=meta["declared_dt_s"]
+        meta["native"]=dict(dt_s=dt)
+        time_values=np.arange(meta["max_timesteps"])*dt
+        tau=f.excitation.dgauss_duration_s(meta["f_max_hz"])/10
+        shift=meta["excitation"]["delay_s"]
+        def derivative(t):
+            q=t/tau-5
+            return -np.sqrt(2*np.e)*q*np.exp(-q*q)
+        waveform=(derivative(time_values)+derivative(time_values-shift))/2
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/"et"
+            np.savetxt(path,np.column_stack((time_values,waveform)),fmt="%.8e")
+            self.assertLess(f.audit_late_notch(path,meta)["peak_relative_error"],6e-6)
+            np.savetxt(path,np.column_stack((time_values,derivative(time_values))),fmt="%.8e")
+            with self.assertRaisesRegex(ValueError,"measured notch waveform"):
+                f.audit_late_notch(path,meta)
+
+    def test_late_notch_cannot_replace_an_ordinary_study_cohort(self):
+        with patch.object(f,"matrix",return_value=(f.reference(),dict(arm_design=f.CORNER_ESTIMATE,late_notch=True))):
+            with self.assertRaisesRegex(ValueError,"cannot replace"):
+                f.study("unread-output",arm_design=f.CORNER_ESTIMATE)
 
     def test_thirds_brackets_cover_actual_metal_edges_without_sliver_cells(self):
         for n in f.MESHES:
@@ -450,6 +504,8 @@ def main():
     parser.add_argument("--kind",choices=("hybrid","line"),default="hybrid")
     parser.add_argument("--arm-design",choices=("nominal",f.CORNER_ESTIMATE),default="nominal",
                         help="choose nominal quarter-wave arms or the separately estimated lengths")
+    parser.add_argument("--late-notch",action="store_true",
+                        help="use the delayed pulse pair for the separate n6 corner-estimate time control")
     parser.add_argument("--line-mm",type=float,choices=f.LINE_LENGTHS,default=20.)
     parser.add_argument("--feed-mm",type=float,choices=(f.FEED,f.LONG_FEED),default=f.FEED)
     parser.add_argument("--padding-mm",type=float,choices=(f.PAD,f.FAR_PAD),default=f.PAD)
@@ -466,6 +522,11 @@ def main():
     if args.arm_design==f.CORNER_ESTIMATE:
         options["arm_design"]=args.arm_design
         meshes=f.CORNER_MESHES
+    if args.late_notch:
+        if args.analyse or args.study or args.mesh not in (None,f.CORNER_CONTROL_MESH):
+            parser.error("--late-notch requires preflight or FDTD on the separate n6 time control")
+        options["late_notch"]=True
+        meshes=(f.CORNER_CONTROL_MESH,)
     mesh=meshes[0] if args.mesh is None else args.mesh
     if args.preflight:
         args.out.mkdir(parents=True,exist_ok=False);rows=[]
