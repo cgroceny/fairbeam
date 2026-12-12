@@ -19,7 +19,7 @@ import { arrayModel } from "./array-math.js";
 const root = document.documentElement;
 const journey = document.getElementById("journey");
 const canvas = document.getElementById("stage-canvas");
-const heroEl = document.getElementById("top");
+const heroEl = document.getElementById("highlights");
 const howEl = document.getElementById("how");
 const arrEl = document.getElementById("array");
 
