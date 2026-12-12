@@ -106,6 +106,8 @@ For the first n8 source, the 0.0147565 ps and 0.0103296 ps clocks reach the same
 
 Two 49,815-cell isolated straight radial feed sectors reach −100 dB from the inward and outward source locations. Across two current contours and two plane pairs, their 3 GHz phase constant differs from the homogeneous TEM reference by 3.370%–6.653%. The sector has radial PML, azimuthal PMC, vertical PEC and the original n4 step. This is a separate feed diagnostic from the four-column ring result. [Ring hybrid fixture](https://github.com/ismailakdag/fairbeam/pull/155)
 
+At a common 0.020132063 ps step, bisecting the interior azimuthal intervals changes the isolated feed from 49,815 to 90,405 cells. The two intervals at each end of the azimuthal grid, the radial and vertical lines, the conductor, and the probe geometry are preserved. Both sources on each grid reach −100 dB in 154,532 steps. The 3 GHz phase-constant differences move from 3.370%–6.653% to 1.817%–2.015%. At the nearest voltage plane the normalized departure from the uniform TEM recurrence drops from 0.001108 to 0.000449. The model retains a phase-constant discrepancy and this two-grid test has no convergence verdict. The full ring has its own target and stopping results.
+
 ## Fine-grid reproduction
 
 Run the test modules from the `python/` directory of the fixture source, using the [Fairbeam CUDA environment](../GPU.md#windows-with-an-nvidia-gpu-cuda) for the CUDA rows. The original fixture PRs supply the CPU plans, test commands and independent controls.
