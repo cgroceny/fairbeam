@@ -176,6 +176,26 @@ def _finite_exp(value):
     return out
 
 
+def _line_beta_hint(value, n_freq):
+    if np.iscomplexobj(value):
+        raise ValueError("beta_hint must be a nonnegative real rad/m vector matching f")
+    hint = np.asarray(value, float)
+    if hint.shape != (n_freq,) or not np.isfinite(hint).all() or np.any(hint < 0):
+        raise ValueError("beta_hint must be a nonnegative finite rad/m vector matching f")
+    return hint
+
+
+def _line_transmissions(controls, floor, reciprocity_tol):
+    transmissions = [s[:, (1, 0), (0, 1)] for s in controls]  # forward, reverse
+    if any(np.any(np.abs(t) < floor) for t in transmissions):
+        raise ValueError("line control transmission is below transmission_floor")
+    reciprocity = max(float(np.max(np.abs(t[:, 0] - t[:, 1]) / np.max(np.abs(t), axis=1)))
+                      for t in transmissions)
+    if reciprocity > reciprocity_tol:
+        raise ValueError(f"line control reciprocity error {reciprocity:g} exceeds reciprocity_tol")
+    return transmissions, reciprocity
+
+
 def two_line_calibration(f, s_short, s_long, *, short_length_m, long_length_m,
                          beta_hint, match_tol=0.05, reciprocity_tol=0.01,
                          transmission_floor=1e-6):
@@ -213,23 +233,13 @@ def two_line_calibration(f, s_short, s_long, *, short_length_m, long_length_m,
     floor = _positive(transmission_floor, "transmission floor")
     if match_tol >= 1 or reciprocity_tol >= 1 or floor >= 1:
         raise ValueError("control tolerances and transmission floor must be below 1")
-    if np.iscomplexobj(beta_hint):
-        raise ValueError("beta_hint must be a nonnegative real rad/m vector matching f")
-    hint = np.asarray(beta_hint, float)
-    if hint.shape != f.shape or not np.isfinite(hint).all() or np.any(hint < 0):
-        raise ValueError("beta_hint must be a nonnegative finite rad/m vector matching f")
+    hint = _line_beta_hint(beta_hint, len(f))
     controls = [_s_matrix(s, len(f), 2) for s in (s_short, s_long)]
     match = max(float(np.max(np.abs(s[:, (0, 1), (0, 1)]))) for s in controls)
     if match > match_tol:
         raise ValueError(f"line control reflection {match:g} exceeds match_tol {match_tol:g}; "
                          "matched-feed extraction cannot remove launch mismatch")
-    transmissions = [s[:, (1, 0), (0, 1)] for s in controls]  # forward, reverse
-    if any(np.any(np.abs(t) < floor) for t in transmissions):
-        raise ValueError("line control transmission is below transmission_floor")
-    reciprocity = max(float(np.max(np.abs(t[:, 0] - t[:, 1]) / np.max(np.abs(t), axis=1)))
-                      for t in transmissions)
-    if reciprocity > reciprocity_tol:
-        raise ValueError(f"line control reciprocity error {reciprocity:g} exceeds reciprocity_tol")
+    transmissions, reciprocity = _line_transmissions(controls, floor, reciprocity_tol)
     ts, tl = transmissions
     # Angles/log magnitudes avoid a potentially ill-conditioned complex division.
     phase = (np.angle(tl) - np.angle(ts) + np.pi) % (2 * np.pi) - np.pi
@@ -256,6 +266,15 @@ def two_line_calibration(f, s_short, s_long, *, short_length_m, long_length_m,
             "match_max": match, "reciprocity_max": reciprocity}
 
 
+def _plane_distances(distances_m, n_ports):
+    if np.iscomplexobj(distances_m):
+        raise ValueError("distances_m must be real meters")
+    distances = np.asarray(distances_m, float)
+    if distances.shape not in ((), (n_ports,)) or not np.isfinite(distances).all():
+        raise ValueError("distances_m must be a finite scalar or (port,) vector")
+    return distances
+
+
 def shift_reference_planes(s, gamma_per_m, distances_m, *, launch_factors=None):
     """Return a copy of S with matched feed sections removed, for any port count.
 
@@ -278,11 +297,7 @@ def shift_reference_planes(s, gamma_per_m, distances_m, *, launch_factors=None):
         gamma = np.broadcast_to(gamma[:, None], (n_f, n))
     if gamma.shape != (n_f, n) or not np.isfinite(gamma).all():
         raise ValueError("gamma_per_m must be finite with shape (frequency,) or (frequency, port)")
-    if np.iscomplexobj(distances_m):
-        raise ValueError("distances_m must be real meters")
-    distances = np.asarray(distances_m, float)
-    if distances.shape not in ((), (n,)) or not np.isfinite(distances).all():
-        raise ValueError("distances_m must be a finite scalar or (port,) vector")
+    distances = _plane_distances(distances_m, n)
     exponent = gamma * distances
     factor = _finite_exp(exponent[:, :, None] + exponent[:, None, :])
     if launch_factors is not None:
@@ -298,4 +313,95 @@ def shift_reference_planes(s, gamma_per_m, distances_m, *, launch_factors=None):
         out = s * factor
     if not np.isfinite(factor).all() or np.any(factor == 0) or not np.isfinite(out).all():
         raise ValueError("matched-feed correction is not finite")
+    return out
+
+
+def _wave_cascade(s):
+    """Map right-going/left-going waves at port 2 to the same order at port 1."""
+    r1, t2, t1, r2 = s[:, 0, 0], s[:, 0, 1], s[:, 1, 0], s[:, 1, 1]
+    with np.errstate(over="ignore", invalid="ignore"):
+        entries = (1/t1, -r2/t1, r1/t1, t2-(r1/t1)*r2)
+        cascade = np.stack(entries, axis=-1).reshape(-1, 2, 2)
+    if not np.isfinite(cascade).all():
+        raise ValueError("line standard has no finite cascade representation")
+    return cascade
+
+
+def _relative_line_modes(short, long, phase_hint):
+    # Q(l) = E1 P(l) E2 gives Q(long) Q(short)^-1 = E1 P(delta) E1^-1.
+    a, b = _wave_cascade(short), _wave_cascade(long)
+    if np.any(np.linalg.cond(a) > 1e6):
+        raise ValueError("short line cascade is ill-conditioned")
+    relative = np.linalg.solve(a.swapaxes(-1, -2), b.swapaxes(-1, -2)).swapaxes(-1, -2)
+    values, vectors = np.linalg.eig(relative)
+    scale = np.maximum(1., np.max(np.abs(values), axis=1))
+    if (np.any(np.abs(values[:, 0] - values[:, 1]) < 1e-6 * scale)
+            or np.any(values == 0) or np.any(np.linalg.cond(vectors) > 1e6)):
+        raise ValueError("line pair has unresolved propagation modes")
+    targets = np.stack((phase_hint, -phase_hint), axis=1)
+    delta = np.angle(values)[:, :, None] - targets[:, None, :]
+    residual = (delta + np.pi) % (2 * np.pi) - np.pi
+    error = np.abs(residual)
+    order = np.argmin(error, axis=1)
+    if np.any(order[:, 0] == order[:, 1]) or np.any(np.abs(error[:, 0] - error[:, 1]) < 1e-10):
+        raise ValueError("beta_hint is ambiguous for the line propagation modes")
+    phases = targets + np.take_along_axis(residual, order[:, None, :], axis=1)[:, 0]
+    logs = np.log(np.abs(np.take_along_axis(values, order, axis=1))) + 1j * phases
+    return logs, np.take_along_axis(vectors, order[:, None, :], axis=-1)
+
+
+def shift_reference_planes_from_lines(s, s_short, s_long, *, length_difference_m, beta_hint,
+                                      distances_m, line_ports):
+    """Remove relative lengths of a common feed line while retaining its launches.
+
+    S and the two 2-port line standards share a frequency grid and real reference
+    impedance. The standards must consist of the same reciprocal, separable
+    launches and one uniform single-mode feed, with only its length changed.
+    Their reflections can be nonzero. ``line_ports`` maps each device port to
+    the identical type and orientation of launch at port 1 or 2 of the standards.
+    Each standard needs transmission above 1e-6 and relative reciprocity
+    error below 0.01.
+
+    Positive ``distances_m`` remove line inside the launch and negative values
+    add line. Pass a scalar or one real distance per device port. ``beta_hint``
+    gives a nonnegative rad/m phase estimate per sample that identifies both
+    propagation modes and their logarithm branches on the length difference.
+    Degenerate line lengths at a frequency require a different standard pair.
+    The returned matrix retains the same external wave normalization and launch
+    boxes. Absolute launch calibration and inter-launch coupling are outside
+    this model.
+    """
+    s = _s_matrix(s)
+    n_f, n, _ = s.shape
+    separation = _positive(length_difference_m, "length difference")
+    distances = np.broadcast_to(_plane_distances(distances_m, n), (n,))
+    sides = np.asarray(line_ports)
+    if sides.shape != (n,) or sides.dtype.kind not in "iu" or np.any((sides != 1) & (sides != 2)):
+        raise ValueError("line_ports must contain 1 or 2 for each device port")
+    hint = _line_beta_hint(beta_hint, n_f)
+    with np.errstate(over="ignore", invalid="ignore"):
+        phase_hint = hint * separation
+    if not np.isfinite(phase_hint).all() or np.any(phase_hint > 2*np.pi*2**50):
+        raise ValueError("beta_hint is too large to select a reliable phase branch")
+    short, long = (_s_matrix(line, n_f, 2) for line in (s_short, s_long))
+    _line_transmissions((short, long), 1e-6, .01)
+
+    modes = [_relative_line_modes(short, long, phase_hint),
+             _relative_line_modes(short[:, ::-1, ::-1], long[:, ::-1, ::-1], phase_hint)]
+    logs, vectors = (np.stack(pair, axis=1)[:, sides - 1] for pair in zip(*modes))
+    with np.errstate(over="ignore", invalid="ignore"):
+        eigen = _finite_exp(-logs * (distances / separation)[None, :, None])
+    embed = (vectors * eigen[..., None, :]) @ np.linalg.inv(vectors)
+    if not np.isfinite(embed).all() or np.any(np.abs(embed[..., 0, 0]) < 1e-12):
+        raise ValueError("relative feed cascade has no finite scattering representation")
+    a, b, c, d = (embed[..., i, j] for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)))
+    r1, t2, t1, r2 = c/a, (a*d-b*c)/a, 1/a, -b/a
+    eye = np.eye(n)
+    try:
+        incident = np.linalg.solve(eye - r2[..., None]*s, t1[..., None]*eye)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("relative feed connection is singular") from exc
+    out = r1[..., None]*eye + t2[..., None]*(s @ incident)
+    if not np.isfinite(out).all():
+        raise ValueError("relative feed shift is not finite")
     return out

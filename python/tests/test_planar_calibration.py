@@ -1,10 +1,10 @@
-"""Matched-feed calibration against independent ABCD and nodal circuits; no FDTD."""
+"""Feed calibration against independent ABCD and nodal circuits."""
 import unittest
 
 import numpy as np
 
 from fairbeam.network import (branchline_s, network_s, shift_reference_planes,
-                              two_line_calibration)
+                              shift_reference_planes_from_lines, two_line_calibration)
 
 
 def abcd_s(m, z=50):
@@ -23,6 +23,78 @@ def line_abcd(electrical_length, z=50):
     m[:, 0, 0] = m[:, 1, 1] = np.cosh(v)
     m[:, 0, 1], m[:, 1, 0] = z*np.sinh(v), np.sinh(v)/z
     return m
+
+
+class RelativePlaneAlignmentTests(unittest.TestCase):
+    def setUp(self):
+        self.f = np.linspace(1.2e9, 3.6e9, 41)
+        self.speed = 2e8
+        self.gamma = 2j*np.pi*self.f/self.speed
+        self.left = np.array([[1, 22], [0, 1]], complex)
+        self.right = np.array([[1, 0], [1/140, 1]], complex)
+        self.short, self.long = [abcd_s(self.left @ line_abcd(self.gamma*length, 43) @ self.right)
+                                 for length in (.02, .03)]
+
+    def shift(self, s, **overrides):
+        args = dict(length_difference_m=.01, beta_hint=self.gamma.imag,
+                    distances_m=[.006, .013], line_ports=[1, 2])
+        args.update(overrides)
+        return shift_reference_planes_from_lines(s, self.short, self.long, **args)
+
+    def test_mismatched_two_port_removes_signed_lengths_inside_launches(self):
+        dut = np.array([[1, 33], [0, 1]], complex)
+        gamma = self.gamma + 1.7
+        self.short, self.long = [abcd_s(self.left @ line_abcd(gamma*length, 43) @ self.right)
+                                 for length in (.02, .03)]
+        original = abcd_s(self.left @ line_abcd(gamma*.018, 43) @ dut @ line_abcd(gamma*.027, 43) @ self.right)
+        expected = abcd_s(self.left @ line_abcd(gamma*.012, 43) @ dut @ line_abcd(gamma*.031, 43) @ self.right)
+        saved = original.copy()
+        aligned = self.shift(original, distances_m=[.006, -.004])
+        np.testing.assert_allclose(aligned, expected, atol=3e-14)
+        np.testing.assert_allclose(self.shift(aligned, distances_m=[-.006, .004]), saved, atol=3e-14)
+        np.testing.assert_array_equal(original, saved)
+        with self.assertRaisesRegex(ValueError, 'reflection'):
+            two_line_calibration(self.f, self.short, self.long, short_length_m=.02, long_length_m=.03,
+                                 beta_hint=self.gamma.imag)
+
+    def test_multiport_against_nodal_circuit_with_two_launch_orientations(self):
+        ports = [0, 1, 2, 3]
+        junctions = [4, 1, 2, 5]
+        sides = [1, 2, 2, 1]
+        delay = np.array([29, 42, 57, 71])*1e-12
+        series = [(0, 4, 22), (3, 5, 22)]
+        shunt = [(1, -1, 1/140), (2, -1, 1/140)]
+
+        def device(nodes):
+            a, b, c, d = nodes
+            t = 1/(4*2.4e9)
+            return [(a, b, 50/np.sqrt(2), t), (b, c, 50, t), (c, d, 50/np.sqrt(2), t), (d, a, 50, t)]
+
+        expected = network_s(self.f, ports, device(junctions), admittances=shunt, impedances=series)
+        embedded = [6, 7, 8, 9]
+        feeds = [(a, b, 43, t) for a, b, t in zip(junctions, embedded, delay)]
+        measured = network_s(self.f, ports, feeds+device(embedded), admittances=shunt, impedances=series)
+        corrected = self.shift(measured, distances_m=self.speed*delay, line_ports=sides)
+        np.testing.assert_allclose(corrected, expected, atol=5e-14)
+
+    def test_matched_shift_across_multiple_phase_wraps(self):
+        gamma = (self.gamma + .22)*3
+        self.short, self.long = [abcd_s(line_abcd(gamma*length)) for length in (.02, .09)]
+        self.assertGreater(np.max(gamma.imag*.07), 4*np.pi)
+        measured = abcd_s(line_abcd(gamma*.01) @ np.array([[1, 20], [0, 1]]) @ line_abcd(gamma*.013))
+        corrected = self.shift(measured, length_difference_m=.07, beta_hint=gamma.imag,
+                               distances_m=[.01, .013])
+        np.testing.assert_allclose(corrected, shift_reference_planes(measured, gamma, [.01, .013]), atol=4e-14)
+
+    def test_unresolved_modes_and_invalid_inputs_are_refused(self):
+        for args in (dict(line_ports=[1]), dict(line_ports=[1, 3]), dict(line_ports=[1., 2.]),
+                     dict(distances_m=[0, np.nan]), dict(length_difference_m=0), dict(beta_hint=[0]),
+                     dict(beta_hint=np.zeros_like(self.f))):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.shift(self.short, **args)
+        self.long = self.short.copy()
+        with self.assertRaisesRegex(ValueError, 'unresolved propagation modes'):
+            self.shift(self.short)
 
 
 class PlanarCalibrationTests(unittest.TestCase):
