@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -111,6 +111,8 @@ def acquire_serial(out,n,rate=10.,**options):
             raise RuntimeError(f"native worker failed; preserve {log_path}")
         try:
             report=json.loads((destination/"report.json").read_text(encoding="utf-8"))
+            if report.get("late_notch",False) is not meta.get("late_notch",False):
+                raise ValueError("worker did not use the requested source")
             report["native_header"]=audit_header(log_path.read_text(encoding="utf-8"),report)
             f.save(destination/"report.json",report)
             _,_,_,quality=f.read(destination)
@@ -241,9 +243,42 @@ class BranchlineControls(unittest.TestCase):
             path=Path(temporary)/"et"
             np.savetxt(path,np.column_stack((time_values,waveform)),fmt="%.8e")
             self.assertLess(f.audit_late_notch(path,meta)["peak_relative_error"],6e-6)
+            # The CPU writer prints six significant digits and N rows, from step 0 to N-1.
+            np.savetxt(path,np.column_stack((time_values,waveform)),fmt="%.6g")
+            self.assertLess(f.audit_late_notch(path,meta)["peak_relative_error"],6e-6)
+            rows=path.read_bytes().splitlines(keepends=True)
+            for defect,tail in (("missing",b""),("extra",rows[-1]+f"{len(rows)*dt:.6g} 0\n".encode()),
+                                ("wrong tick",f"{time_values[-1]+.65*dt:.12g} 0\n".encode()),
+                                ("duplicate",rows[-2])):
+                with self.subTest(defect=defect):
+                    path.write_bytes(b"".join(rows[:-1])+tail)
+                    with self.assertRaisesRegex(ValueError,"waveform clock"):
+                        f.audit_late_notch(path,meta)
             np.savetxt(path,np.column_stack((time_values,derivative(time_values))),fmt="%.8e")
             with self.assertRaisesRegex(ValueError,"measured notch waveform"):
                 f.audit_late_notch(path,meta)
+
+    def test_wrong_source_stops_before_the_next_port(self):
+        def launch(command,**options):
+            self.assertIn("--late-notch",command)
+            destination=Path(command[command.index("--out")+1])
+            destination.mkdir()
+            f.save(destination/"report.json",ordinary)
+            return worker
+
+        worker=Mock(pid=777)
+        worker.wait.return_value=worker.poll.return_value=0
+        options=dict(arm_design=f.CORNER_ESTIMATE,cap_s=f.TIME_CAP_S,end_db=-90.)
+        _,ordinary=f.build(6,1,**options)
+        with tempfile.TemporaryDirectory() as temp, patch(__name__+".popen_group",side_effect=launch) as start, \
+                patch(__name__+".release_group"),patch(__name__+".audit_header",return_value={}), \
+                patch.object(f,"read",return_value=(ordinary,None,None,dict(native_stop=True))), \
+                patch.object(f,"matrix",return_value=(None,{})):
+            out=Path(temp)/"notched"
+            with self.assertRaisesRegex(ValueError,"requested source"):
+                acquire_serial(out,6,100.,late_notch=True,**options)
+            self.assertEqual(start.call_count,1)
+            self.assertEqual(json.loads((out/"progress.json").read_text())["status"],"rejected")
 
     def test_late_notch_cannot_replace_an_ordinary_study_cohort(self):
         with patch.object(f,"matrix",return_value=(f.reference(),dict(arm_design=f.CORNER_ESTIMATE,late_notch=True))):

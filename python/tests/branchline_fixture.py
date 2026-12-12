@@ -259,8 +259,11 @@ def audit_late_notch(path,meta):
     data=np.loadtxt(path,comments="%",ndmin=2)
     dt=meta["native"]["dt_s"]
     clock=np.arange(len(data))*dt
-    if (data.shape not in ((meta["max_timesteps"],2),(meta["max_timesteps"]+1,2))
+    # rc3 writes N samples starting at zero. At the end of this run the
+    # relative print tolerance alone could accept a different integer tick.
+    if (data.shape!=(meta["max_timesteps"],2) or not np.isfinite(dt) or dt<=0
             or not np.isfinite(data).all()
+            or np.any(abs(data[:,0]-clock)>=.5*dt)
             or not np.allclose(data[:,0],clock,rtol=6e-6,atol=dt*1e-6)):
         raise ValueError("expected the complete sampled notch waveform clock")
     tau=excitation.dgauss_duration_s(meta["f_max_hz"])/10
