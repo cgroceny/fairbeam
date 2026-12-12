@@ -77,6 +77,21 @@ class RelativePlaneAlignmentTests(unittest.TestCase):
         corrected = self.shift(measured, distances_m=self.speed*delay, line_ports=sides)
         np.testing.assert_allclose(corrected, expected, atol=5e-14)
 
+    def test_ports_sharing_one_launch_keep_independent_distances(self):
+        # A star junction seen through the shunt launch at end 2 of both standards.
+        ports = [0, 1, 2]
+        shunts = [(p, -1, 1/140) for p in ports]
+
+        def star(delays):
+            feeds = [(p, 3, 43, t) for p, t in zip(ports, delays)]
+            return network_s(self.f, ports, feeds, admittances=shunts)
+
+        initial = np.array([37, 49, 71])*1e-12
+        final = np.array([53, 49, 34])*1e-12
+        corrected = self.shift(star(initial), distances_m=self.speed*(initial-final),
+                               line_ports=[2, 2, 2])
+        np.testing.assert_allclose(corrected, star(final), rtol=0, atol=5e-14)
+
     def test_matched_shift_across_multiple_phase_wraps(self):
         gamma = (self.gamma + .22)*3
         self.short, self.long = [abcd_s(line_abcd(gamma*length)) for length in (.02, .09)]
