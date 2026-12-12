@@ -20,17 +20,26 @@ Finish edits and local checks before asking hosted CI to qualify the final commi
    has its own concurrency group and should not be started alongside an automatic full run.
 
 Documentation/site-only PRs and pushes run web/documentation/site checks without a Windows
-runner. The web checks finish before Windows starts, so a manifest or static-check failure does
-not consume a native runner at the same time. There is no scheduled/nightly GitHub workflow.
+runner. Both web builds start with the TypeScript check. Application draft guards run it
+directly. The web checks finish before Windows starts, so a manifest or static-check failure
+does not consume a native runner. There is no scheduled/nightly GitHub workflow.
 
-After a normal merge, the planner compares the final merge tree with the PR head tree and
-checks GitHub for a successful `ci.yml` PR or manual run at that exact head, with successful
-`plan`, `web`, `windows` and `gate` jobs. A successful draft run with Windows skipped cannot
-be reused. Only when both source and full job evidence match are the duplicate jobs skipped.
-A direct application push, changed merge tree, missing token, API failure or missing full run
-falls back to qualification. A documentation-only push keeps its documentation scope.
-A summary records the decision;
-the final `gate` job fails when any required job fails or is cancelled.
+After a normal merge, the planner compares the final merge tree with the PR head tree.
+Application changes require a successful `ci.yml` PR or manual run at that exact head with
+successful `plan`, `web`, `windows` and `gate` jobs. A draft with Windows skipped cannot
+qualify application changes.
+
+For documentation-only changes, marking the PR ready or merging it can reuse a successful
+PR run at the same head, base and tested tree. The Actions job records must show successful
+`plan`, `web` and `gate`, skipped `windows`, and successful checkout verification and site
+build steps. The verification step records the PR number, base and checked tree in its
+name. The planner checks the PR number when marking ready and validates any PR references
+returned by Actions, which can omit them for forks. Push reuse also requires the previous
+main tip to match the tested base.
+
+A direct push, changed tree or unavailable evidence runs the checks for that scope.
+Unknown paths or unavailable diffs require full qualification. The summary records the
+decision and the final `gate` fails when any required job fails or is cancelled.
 
 The openEMS download archive is cached by OS/architecture, Python ABI and upstream tag;
 installation still runs each time. npm uses its download cache, never shared node_modules.

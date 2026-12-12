@@ -32,6 +32,7 @@ jobs:
       reuse: ${{ steps.scope.outputs.reuse }}
       docs: ${{ steps.scope.outputs.docs }}
       deferred: ${{ steps.scope.outputs.deferred }}
+      tree: ${{ steps.scope.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +43,9 @@ jobs:
       - run: node scripts/check-ci-scope.mjs
       - run: node scripts/check-ci-web-plan.mjs
       - id: scope
-        run: node scripts/ci-scope.mjs
+        run: |
+          node scripts/ci-scope.mjs
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -64,7 +67,9 @@ jobs:
       - name: Install-count consent and scheduling checks (fake HTTP, no reports sent)
         if: needs.plan.outputs.full == 'true'
         run: npm run -s check:telemetry
-      - run: npx tsc --noEmit
+      # Both builds already begin with npm run typecheck. Draft guards run it directly.
+      - if: needs.plan.outputs.deferred == 'true'
+        run: npm run typecheck
       - run: npm run -s check:licenses
       - run: npm run -s check:documents
       - run: npm run -s check:legal
@@ -95,6 +100,11 @@ jobs:
           node --experimental-strip-types scripts/check-result-compare.mjs
       - run: npm run -s check:docs-translations
       - run: npm run -s check:docs-highlight
+      - name: Verify docs PR ${{ github.event.pull_request.number }} base ${{ github.event.pull_request.base.sha }} tree ${{ needs.plan.outputs.tree }}
+        if: needs.plan.outputs.docs == 'true' && github.event_name == 'pull_request'
+        env:
+          EXPECTED_TREE: ${{ needs.plan.outputs.tree }}
+        run: test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
       - name: Documentation and website build
         if: needs.plan.outputs.docs == 'true'
         run: npm run build:site
@@ -248,7 +258,6 @@ jobs:
           node scripts/check-sweep-trend-browser.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/check-mesh-bottlenecks-browser.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --experimental-strip-types scripts/check-inset-patch.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
