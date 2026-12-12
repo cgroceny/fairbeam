@@ -6164,7 +6164,7 @@
         {
           "ecosystem": "npm",
           "name": "dompurify",
-          "version": "3.4.17",
+          "version": "3.5.1",
           "license": "(MPL-2.0 OR Apache-2.0)",
           "source": "https://github.com/cure53/DOMPurify.git",
           "texts": [
@@ -10044,7 +10044,7 @@
     }
   ],
   "inputs": {
-    "package-lock.json": "8349ed726c3bd7baa3acfad70e58744fb0b341ed37284e210471b5d39c795e99",
+    "package-lock.json": "2c1ee316b29163e176acd0475f02c0f947590d51eaf0ade2e6f86b92a2a7e973",
     "package.json": "26c1c36587a870b570a778ca5925cd01a84fc9cc6cbc29daa3481c92e31f5dcf",
     "runtime/install.py": "ea9401a276bea166cb7f7a0f9a14316be0e570bf332e6042c4e8174359b36afd",
     "runtime/pins.json": "0155ec5ab85f3567195a9b37bbea4639736fea65eb12d915f84846648ea24a6e",

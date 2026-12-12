@@ -1,0 +1,243 @@
+diff --git a/FDTD/extensions/lorentz_quadrature.h b/FDTD/extensions/lorentz_quadrature.h
+new file mode 100644
+index 0000000..5c98a2f
+--- /dev/null
++++ b/FDTD/extensions/lorentz_quadrature.h
+@@ -0,0 +1,64 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#ifndef OPENEMS_LORENTZ_QUADRATURE_H
++#define OPENEMS_LORENTZ_QUADRATURE_H
++
++#include <cmath>
++#include <limits>
++#include <stdexcept>
++#include "tools/constants.h"
++
++namespace lorentz_quadrature
++{
++struct Error : std::runtime_error
++{
++	explicit Error(const char* message) : std::runtime_error(message) {}
++};
++
++// One electric edge and dispersion order. A single ADE state can represent
++// parallel branches exactly only when their denominators are identical.
++struct ElectricPole
++{
++	double area = 0, mass = 0, strength = 0;
++	double plasma = 0, pole = 0, relax = 0;
++	bool uniform = true, active = false;
++
++	void add(double a, double eps, double wp, double w0, double tau)
++	{
++		if (!std::isfinite(a) || a <= 0 || !std::isfinite(eps) || eps <= 0 ||
++		    !std::isfinite(wp) || wp < 0 || !std::isfinite(w0) || w0 < 0 ||
++		    !std::isfinite(tau) || tau < 0)
++			throw Error("invalid electric quadrature sample");
++		if (area == 0)
++			plasma = wp;
++		uniform = uniform && wp == plasma;
++		area += a;
++		mass += a * eps;
++		if (wp == 0)
++			return;
++		if (active && (pole != w0 || relax != tau))
++			throw Error("mixed pole frequencies or relaxation times require separate ADE states");
++		active = true;
++		pole = w0;
++		relax = tau;
++		strength += a * eps * wp * wp;
++	}
++
++	void assemble(double cvac, double ec, double& L, double& R, double& C) const
++	{
++		const double expected = cvac * mass / area;
++		if (!std::isfinite(expected) || expected <= 0 || !std::isfinite(ec) || ec <= 0 ||
++		    std::abs(expected - ec) > 8 * std::numeric_limits<FDTD_FLOAT>::epsilon() * expected)
++			throw Error("electric quadrature disagrees with the assembled instantaneous capacitance");
++
++		// Match the stock operation order exactly in homogeneous material.
++		L = 1 / ((uniform ? plasma * plasma : strength / mass) * ec);
++		R = relax > 0 ? L / relax : 0;
++		C = pole > 0 ? 1 / (pole * pole * L) : 0;
++		if (!std::isfinite(L) || L <= 0 || !std::isfinite(R) || (relax > 0 && R <= 0) ||
++		    !std::isfinite(C) || (pole > 0 && C <= 0))
++			throw Error("invalid electric branch coefficients");
++	}
++};
++}
++
++#endif
+diff --git a/FDTD/extensions/operator_ext_lorentzmaterial.cpp b/FDTD/extensions/operator_ext_lorentzmaterial.cpp
+index 5249392..ed6358c 100644
+--- a/FDTD/extensions/operator_ext_lorentzmaterial.cpp
++++ b/FDTD/extensions/operator_ext_lorentzmaterial.cpp
+@@ -16,6 +16,9 @@
+ */
+ 
+ #include "operator_ext_lorentzmaterial.h"
++#include "lorentz_quadrature.h"
++#include <cstdlib>
++#include <cstring>
+ #include "engine_ext_lorentzmaterial.h"
+ #include "operator_ext_cylinder.h"
+ #include "../operator_cylinder.h"
+@@ -147,6 +150,62 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ 	std::vector<double> v_Lor[3];
+ 	std::vector<double> i_Lor[3];
+ 
++	const char* mode = std::getenv("FAIRBEAM_EXPERIMENTAL_ADE_QUADRATURE");
++	const bool quadrature = mode && std::strcmp(mode, "1") == 0;
++	if (mode && !quadrature && std::strcmp(mode, "0") != 0)
++		throw lorentz_quadrature::Error("expected 0 or 1 for FAIRBEAM_EXPERIMENTAL_ADE_QUADRATURE");
++	if (quadrature)
++	{
++		if (m_Op_Cyl)
++			throw lorentz_quadrature::Error("Cartesian grids only");
++		if (m_Op->CSX->GetQtyPropertyType(CSProperties::DEBYEMATERIAL))
++			throw lorentz_quadrature::Error("native Debye properties are unsupported");
++		if (m_Op->m_MatAverageMethod != Operator::QuarterCell && m_Op->m_MatAverageMethod != Operator::CentralCell)
++			throw lorentz_quadrature::Error("unknown material averaging method");
++		std::cout << "Experimental electric Lorentz quadrature enabled" << endl;
++	}
++
++	// Reproduce the instantaneous electric stencil, including nonuniform transverse widths.
++	const auto samplePole = [&](int order, int n, const std::vector<CSPrimitives*>& materials) -> lorentz_quadrature::ElectricPole
++	{
++		lorentz_quadrature::ElectricPole result;
++		for (int q=0; q<4; ++q)
++		{
++			int cell[3] = {int(pos[0]), int(pos[1]), int(pos[2])};
++			cell[(n+1)%3] -= q & 1;
++			cell[(n+2)%3] -= q >> 1;
++			const double a = m_Op->GetNodeArea(n, cell, true);
++			if (a == 0)
++				continue;
++
++			double p[3];
++			if (m_Op->m_MatAverageMethod == Operator::CentralCell)
++			{
++				if (!m_Op->GetCellCenterMaterialAvgCoord(cell, p))
++					continue;
++			}
++			else
++			{
++				for (int k=0; k<3; ++k)
++				{
++					const double shift = k == n ? 0.5 : (cell[k] == int(pos[k]) ? 0.25 : -0.25);
++					p[k] = m_Op->GetDiscLine(k, pos[k]) + shift * m_Op->GetRawDiscDelta(k, cell[k]);
++				}
++			}
++
++			const double eps = m_Op->GetMaterial(n, p, 0, materials, false);
++			CSProperties* prop = m_Op->GetGeometryCSX()->GetPropertyByCoordPriority(p, materials, false);
++			CSPropLorentzMaterial* lm = prop ? prop->ToLorentzMaterial() : NULL;
++			if (lm && order < lm->GetDispersionOrder())
++				result.add(a, eps, lm->GetEpsPlasmaFreqWeighted(order,n,p) * 2 * PI,
++				           lm->GetEpsLorPoleFreqWeighted(order,n,p) * 2 * PI,
++				           lm->GetEpsRelaxTimeWeighted(order,n,p));
++			else
++				result.add(a, eps, 0, 0, 0);
++		}
++		return result;
++	};
++
+ 	m_Order = 0;
+ 	std::vector<CSProperties*> LD_props = m_Op->CSX->GetPropertyByType(CSProperties::LORENTZMATERIAL);
+ 	for (size_t n=0;n<LD_props.size();++n)
+@@ -182,8 +241,11 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ 	v_Lor_ADE = new FDTD_FLOAT**[m_Order];
+ 	i_Lor_ADE = new FDTD_FLOAT**[m_Order];
+ 
+-	for (int order=0;order<m_Order;++order)
++	// Destructors may only visit fully initialized rows after a rejected edge.
++	const int orders = m_Order;
++	for (m_Order=0; m_Order<orders; ++m_Order)
+ 	{
++		const int order = m_Order;
+ 		m_volt_ADE_On[order]=false;
+ 		m_curr_ADE_On[order]=false;
+ 
+@@ -212,6 +274,11 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ 					(CSProperties::PropertyType)(CSProperties::MATERIAL | CSProperties::METAL)
+ 				);
+ 
++				// Match Calc_EC_Range: PEC is handled by the zero-VI guard.
++				std::vector<CSPrimitives*> materials;
++				if (quadrature)
++					materials = m_Op->GetPrimitivesBoundBox(pos[0], pos[1], -1, CSProperties::MATERIAL);
++
+ 				for (pos[2]=0; pos[2]<numLines[2]; ++pos[2])
+ 				{
+ 					unsigned int index = m_Op->MainOp->SetPos(pos[0],pos[1],pos[2]);
+@@ -233,6 +300,24 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ //						CSProperties* prop = m_Op->GetGeometryCSX()->GetPropertyByCoordPriority(coord,(CSProperties::PropertyType)(CSProperties::METAL | CSProperties::MATERIAL), true);
+ 						CSProperties* prop = m_Op->GetGeometryCSX()->GetPropertyByCoordPriority(coord, vPrims, true);
+ 
++						if (quadrature)
++						{
++							const auto edge = samplePole(order, n, materials);
++							if (edge.active)
++							{
++								const double cvac = EPS0 * m_Op->GetEdgeArea(n,pos) / m_Op->GetEdgeLength(n,pos);
++								edge.assemble(cvac, m_Op->EC_C[n][index], L_D[n], R_D[n], C_L[n]);
++								b_pos_on = true;
++								m_volt_ADE_On[order] = true;
++								if (C_L[n] > 0)
++									m_volt_Lor_ADE_On[order] = true;
++							}
++							else if (prop && (mat = prop->ToLorentzMaterial()) && order < mat->GetDispersionOrder()
++							         && mat->GetEpsPlasmaFreqWeighted(order,n,coord) > 0)
++								throw lorentz_quadrature::Error("midpoint pole has no sampled volume");
++							continue;
++						}
++
+ 						if (prop==NULL) continue;
+ 
+ 						if ((mat = prop->ToLorentzMaterial()))
+@@ -351,6 +436,16 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ 								v_Lor[n].push_back(dT/C_L[n]/m_Op->GetVI(n,pos[0],pos[1],pos[2]));
+ 							else
+ 								v_Lor[n].push_back(0);
++							if (quadrature && L_D[n] > 0)
++							{
++								// The engine arrays below narrow each staging vector to FDTD_FLOAT.
++								const FDTD_FLOAT a = FDTD_FLOAT(v_int[n].back());
++								const FDTD_FLOAT b = FDTD_FLOAT(v_ext[n].back());
++								const FDTD_FLOAT c = FDTD_FLOAT(v_Lor[n].back());
++								if (!std::isfinite(a) || std::abs(a) > 1 || !std::isfinite(b) || b <= 0 ||
++								    !std::isfinite(c) || (C_L[n] > 0 && c <= 0))
++									throw lorentz_quadrature::Error("invalid stored electric ADE coefficients");
++							}
+ 							if (L_L[n]>0)
+ 								i_Lor[n].push_back(dT/L_L[n]/m_Op->GetIV(n,pos[0],pos[1],pos[2]));
+ 							else
+diff --git a/openems.cpp b/openems.cpp
+index ec80b74..b5a0e87 100644
+--- a/openems.cpp
++++ b/openems.cpp
+@@ -30,6 +30,7 @@
+ #include "FDTD/extensions/operator_ext_mur_abc.h"
+ #include "FDTD/extensions/operator_ext_upml.h"
+ #include "FDTD/extensions/operator_ext_lorentzmaterial.h"
++#include "FDTD/extensions/lorentz_quadrature.h"
+ #include "FDTD/extensions/operator_ext_lumpedRLC.h"
+ #include "FDTD/extensions/operator_ext_conductingsheet.h"
+ #include "FDTD/extensions/operator_ext_steadystate.h"
+@@ -1305,7 +1306,15 @@ int openEMS::SetupFDTD()
+ 	if (m_debugPEC)
+ 		debugFlags |= Operator::debugPEC;
+ 
+-	FDTD_Op->CalcECOperator( debugFlags );
++	try
++	{
++		FDTD_Op->CalcECOperator( debugFlags );
++	}
++	catch (const lorentz_quadrature::Error& error)
++	{
++		cerr << "Electric Lorentz quadrature failed: " << error.what() << endl;
++		return 2;
++	}
+ 	/*******************************************************************************/
+ 
+ 	//reset flags for material storage, if no dump-box resets it to true, it will be cleaned up...

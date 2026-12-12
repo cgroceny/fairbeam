@@ -231,7 +231,14 @@ export default {
           ['max_ratio', 'sim.mesh.maxRatio', '1.', '3', 1.3],
         ]) {
           const selector = `input[aria-label=${JSON.stringify(await s.T(labelKey))}]`;
-          await s.fill(selector, prefix, {blur:false});
+          if (key === 'max_ratio') {
+            await s.fill(selector, '1', { blur: false });
+            assert.equal((await draftOf(s)).mesh.overrides.max_ratio, 1.4, 'a leading 1 stays out of the live preview');
+            await s.page.keyboard.type('.');
+            assert.equal((await draftOf(s)).mesh.overrides.max_ratio, 1.4, 'a pending decimal keeps the last valid ratio');
+          } else {
+            await s.fill(selector, prefix, { blur: false });
+          }
           assert.equal(await s.page.$eval(selector, el => el.value), prefix, 'decimal point stays while typing');
           await s.page.keyboard.type(suffix);
           assert.equal(await s.page.$eval(selector, el => el.value), String(expected));

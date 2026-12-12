@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from fairbeam.multiport import assemble_s
 from tests import waveguide_step_fixture as base
+from tests.waveguide_step_admission import checked_trace, finite_real, positive_integer
 from tests import coupled_stripline_fixture as environment
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +33,8 @@ def save(path, value):
 
 def identity():
     names = ('tests/waveguide_step_clock_fixture.py', 'tests/test_waveguide_step_clock.py',
-             'tests/waveguide_step_fixture.py', 'tests/test_coax_resonator.py',
+             'tests/waveguide_step_fixture.py', 'tests/waveguide_step_admission.py',
+             'tests/test_coax_resonator.py',
              'tests/coupled_stripline_fixture.py', 'fairbeam/simulation.py',
              'fairbeam/multiport.py', 'fairbeam/procutil.py')
     return {name: sha(ROOT/'python'/name) for name in names}
@@ -137,6 +139,28 @@ def port_data(sim, raw):
                 voltage=np.array([p.uf_tot for p in ports]), current=np.array([p.if_tot for p in ports]))
 
 
+def _probe_hashes(sim, raw):
+    names = {name for p in sim._port_objs for name in tuple(p.U_filenames)+tuple(p.I_filenames)}
+    return {name: sha(raw/name) for name in sorted(names)}
+
+
+def _check_probes(sim, raw, recorded):
+    # Rebuild the entire probe list before reading files. Report keys are not paths.
+    if not recorded or recorded != _probe_hashes(sim, raw):
+        raise ValueError('raw port probe set or contents changed')
+
+
+def _check_worker(meta, receipt):
+    if (not isinstance(receipt, dict) or type(receipt.get('exit_code')) is not int
+            or receipt['exit_code'] != 0 or receipt.get('failure', True) is not None
+            or receipt.get('deadline_seconds') != base.CASE_SECONDS or receipt.get('source') != meta['source']):
+        raise ValueError('owned worker receipt changed')
+    durations = (meta.get('case_elapsed_s'), meta['run'].get('wall_time_s'),
+                 receipt.get('wall_seconds'), receipt.get('monotonic_seconds'))
+    if any(not finite_real(t) or not 0 < t <= base.CASE_SECONDS for t in durations):
+        raise ValueError('invalid or over-budget source or worker duration')
+
+
 def acquire(out, cpw, excited, padding=base.PADDING, *, factor=1.):
     sim = build(cpw, excited, padding, factor=factor)
     out = Path(out)
@@ -151,19 +175,34 @@ def acquire(out, cpw, excited, padding=base.PADDING, *, factor=1.):
         raise ValueError('actual propagation clock differs from admitted operator')
     data = port_data(sim, out/'raw')
     np.savez_compressed(out/'data.npz', **data)
-    names = {name for p in sim._port_objs for name in tuple(p.U_filenames)+tuple(p.I_filenames)}
     meta = dict(protocol=PROTOCOL, cpw=cpw, excited=excited, padding=padding, factor=factor,
                 max_timesteps=max_steps(factor), geometry=base.geometry(), frequency_hz=base.FREQUENCIES.tolist(),
                 limits=base.LIMITS, source=source, runtime=runtime, native=native, run=sim.run_stats,
                 input_sha256=sha(out/'input.xml'), physical_input_sha256=physical_sha(out/'input.xml'),
                 data_sha256=sha(out/'data.npz'), native_stats_sha256=sha(out/'raw/openEMS_stats.txt'),
-                probe_sha256={name: sha(out/'raw'/name) for name in sorted(names)},
+                probe_sha256=_probe_hashes(sim, out/'raw'),
                 source_cache=source_cache(out/'raw', native['dt_s']), clock_audit=audit,
                 clock_audit_sha256=sha(out/'clock-audit.json') if audit is not None else None)
     if identity() != source or environment.runtime_identity() != runtime:
         raise ValueError('source/runtime changed during capture')
     save(out/'report.json', meta)
     return meta
+
+
+def _check_stop(run, steps, factor):
+    """Accept only the sampled value or the bound the native log parser would report."""
+    trace = checked_trace(run.get('energy_trace'), steps)
+    if (run.get('converged') is not True or run.get('hit_timestep_limit') is not False
+            or run.get('threads') != 4 or run.get('engine') != 'cpu' or run.get('exact_endcriteria') is not True
+            or not positive_integer(run.get('timesteps')) or not steps == run['timesteps'] < max_steps(factor)):
+        raise ValueError('source lacks a complete exact native stop')
+    # A log without observations, or a stale observation above the target, supplies only a bound.
+    bound = not trace or (trace[-1]['timestep'] < steps and trace[-1]['db'] > base.END_DB)
+    key = 'final_energy_bound_db' if bound else 'final_energy_db'
+    expected = base.END_DB if bound else trace[-1]['db']
+    if (not finite_real(run.get(key)) or run[key] != expected or expected > base.END_DB+1e-9
+            or ('final_energy_db' in run and 'final_energy_bound_db' in run)):
+        raise ValueError('reported stop energy does not match the native energy trace')
 
 
 def read_source(path, cpw, excited, padding, factor):
@@ -175,21 +214,9 @@ def read_source(path, cpw, excited, padding, factor):
     if any(m.get(k) != v for k, v in expected.items()):
         raise ValueError('clock cohort/source/runtime/model identity mismatch')
     run, native = m['run'], m['native']
-    energy = [run[k] for k in ('final_energy_db', 'final_energy_bound_db')
-              if isinstance(run.get(k), (int, float)) and np.isfinite(run[k])]
-    if (run.get('converged') is not True or run.get('hit_timestep_limit') is not False
-            or run.get('threads') != 4 or run.get('engine') != 'cpu' or run.get('exact_endcriteria') is not True
-            or not 0 < native['timesteps'] == run.get('timesteps') < max_steps(factor)
-            or not energy or max(energy) > base.END_DB+1e-9
-            or not isinstance(m.get('case_elapsed_s'), (int, float))
-            or not np.isfinite(m['case_elapsed_s']) or not 0 < m['case_elapsed_s'] <= base.CASE_SECONDS
-            or not 0 < run.get('wall_time_s', float('inf')) <= base.CASE_SECONDS):
-        raise ValueError('source lacks a complete in-budget exact native stop')
+    _check_stop(run, native.get('timesteps'), factor)
     receipt = json.loads(path.with_name(path.name+'.worker.json').read_text(encoding='utf-8'))
-    if (receipt['exit_code'] != 0 or receipt['failure'] is not None or receipt['deadline_seconds'] != base.CASE_SECONDS
-            or max(receipt['wall_seconds'], receipt['monotonic_seconds']) > base.CASE_SECONDS
-            or receipt['source'] != m['source']):
-        raise ValueError('owned worker receipt changed or exceeded its deadline')
+    _check_worker(m, receipt)
     for rel, key in (('input.xml', 'input_sha256'), ('data.npz', 'data_sha256'),
                      ('raw/openEMS_stats.txt', 'native_stats_sha256')):
         if sha(path/rel) != m[key]:
@@ -214,13 +241,13 @@ def read_source(path, cpw, excited, padding, factor):
         write_input(sim, rebuilt)
         if physical_sha(rebuilt) != m['physical_input_sha256']:
             raise ValueError('rebuilt native physical input changed')
-    for name, want in m['probe_sha256'].items():
-        if sha(path/'raw'/name) != want:
-            raise ValueError('raw port probe changed')
+    _check_probes(sim, path/'raw', m.get('probe_sha256'))
     with np.load(path/'data.npz', allow_pickle=False) as archive:
         data = dict(archive)
     sim.run_stats = run
     fresh = port_data(sim, path/'raw')
+    if data.keys() != fresh.keys():
+        raise ValueError('stored spectrum keys differ from replay')
     for key in fresh:
         np.testing.assert_array_equal(fresh[key], data[key])
     if (not np.array_equal(data['f'], base.FREQUENCIES)

@@ -135,6 +135,65 @@ class ClockTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 f.source_cache(raw, dt)
 
+    def test_stop_energy_must_match_the_observations_or_native_bound(self):
+        common = dict(converged=True, hit_timestep_limit=False, threads=4, engine='cpu',
+                      exact_endcriteria=True, timesteps=100)
+        def row(step, db):
+            return dict(timestep=step, db=db)
+        sampled = dict(common, energy_trace=[row(100, -91)], final_energy_db=-91)
+        bounded = dict(common, energy_trace=[], final_energy_bound_db=f.base.END_DB)
+        for valid in (sampled, bounded, dict(bounded, energy_trace=[row(90, -84)]),
+                      dict(sampled, energy_trace=[row(90, -91)])):
+            f._check_stop(valid, 100, 1.)
+        for invalid in (dict(sampled, final_energy_db=-92), dict(sampled, timesteps=100.),
+                        dict(sampled, final_energy_bound_db=float('nan')),
+                        dict(sampled, energy_trace=[row(90, -84)]),
+                        dict(sampled, energy_trace=[row(90, -88), row(90, -91)]),
+                        dict(sampled, energy_trace=[row(101, -91)]),
+                        dict(bounded, final_energy_bound_db=-93),
+                        dict(bounded, energy_trace=[row(100, -84)]),
+                        dict(bounded, energy_trace=[row(90, -91)])):
+            with self.subTest(record=invalid), self.assertRaises(ValueError):
+                f._check_stop(invalid, 100, 1.)
+
+    def test_replay_checks_all_rebuilt_voltage_and_current_probes(self):
+        sim = f.build(50, 1)
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder)
+            expected = {}
+            for name in ('port_ut_1', 'port_ut_2', 'port_it_1', 'port_it_2'):
+                (raw/name).write_bytes(name.encode())
+                expected[name] = f.sha(raw/name)
+            f._check_probes(sim, raw, expected)
+            for altered in (None, {}, dict(expected, extra='unused'),
+                            {k: v for k, v in expected.items() if k != 'port_it_2'}):
+                with self.subTest(recorded=altered), self.assertRaises(ValueError):
+                    f._check_probes(sim, raw, altered)
+            (raw/'port_ut_2').write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                f._check_probes(sim, raw, expected)
+
+    def test_replay_requires_a_successful_receipt_and_each_clock_in_budget(self):
+        meta = dict(source=f.identity(), run=dict(wall_time_s=10), case_elapsed_s=12.5)
+        receipt = dict(source=meta['source'], exit_code=0, failure=None, deadline_seconds=f.base.CASE_SECONDS,
+                       wall_seconds=12.5, monotonic_seconds=12.5)
+        f._check_worker(meta, receipt)
+        for key in receipt:
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                f._check_worker(meta, {k: v for k, v in receipt.items() if k != key})
+        for change in (dict(exit_code=False), dict(exit_code=0.), dict(exit_code=1), dict(failure='aborted'),
+                       dict(source={}), dict(deadline_seconds=f.base.CASE_SECONDS+1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                f._check_worker(meta, dict(receipt, **change))
+        for record, key in ((meta, 'case_elapsed_s'), (meta['run'], 'wall_time_s'),
+                            (receipt, 'wall_seconds'), (receipt, 'monotonic_seconds')):
+            with patch.dict(record, {key: f.base.CASE_SECONDS}):
+                f._check_worker(meta, receipt)
+            for invalid in (None, True, '1', 0, -1., float('nan'), float('inf'), f.base.CASE_SECONDS+1):
+                with self.subTest(clock=key, value=invalid), patch.dict(record, {key: invalid}), \
+                        self.assertRaises(ValueError):
+                    f._check_worker(meta, receipt)
+
     def test_full_cohort_and_boundary_own_target_are_required(self):
         reference = f.base.reference()
         def perfect(root, cpw, padding, factor):

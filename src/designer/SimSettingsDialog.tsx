@@ -53,12 +53,25 @@ const toExpr = (text: string): Expr => {
   return s !== "" && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) ? Number(s) : s;
 };
 /** Keep incomplete decimals/expressions as typed until focus leaves the field. */
-function MeshOverrideInput(props: { id?: string; label: string; disabled: boolean; value: Expr | boolean; onValue: (value: Expr) => void }) {
+function MeshOverrideInput(props: { id?: string; label: string; disabled: boolean; value: Expr | boolean; isMaxRatio?: boolean; onValue: (value: Expr) => void }) {
   const [text, setText] = createSignal<string | null>(null);
+  let pending: Expr | undefined;
   return <input id={props.id} autocomplete="off" class="rp-input dz-input mono" aria-label={props.label}
     disabled={props.disabled} value={text() ?? String(props.value)}
-    onInput={event => { const typed = event.currentTarget.value; setText(typed); props.onValue(toExpr(typed)); }}
-    onBlur={() => setText(null)} />;
+    onInput={event => {
+      const typed = event.currentTarget.value;
+      setText(typed);
+      const value = toExpr(typed);
+      // Both "1" and "1." parse as 1 while typing e.g. 1.3. A preview requires a ratio > 1.
+      pending = props.isMaxRatio && value === 1 ? value : undefined;
+      if (pending === undefined) props.onValue(value);
+    }}
+    onBlur={() => {
+      // A final 1 still goes through normal validation on Tab, Enter or OK.
+      if (pending !== undefined && !props.disabled) props.onValue(pending);
+      pending = undefined;
+      setText(null);
+    }} />;
 }
 /** -10 -> "−10" (a typographic minus, as in the rest of the dialog's text) */
 const minus = (n: number) => String(n).replace("-", "−");
@@ -537,6 +550,7 @@ export default function SimSettingsDialog() {
                               id={`${fieldId(`mesh.overrides.${key}`)}${key === "pad" ? "-mesh" : ""}`}
                               label={label()}
                               disabled={!enabled()}
+                              isMaxRatio={key === "max_ratio"}
                               value={shown() ?? ""}
                               onValue={value => setOverride(key, value)}
                             />

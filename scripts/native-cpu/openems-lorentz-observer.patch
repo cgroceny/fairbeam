@@ -1,0 +1,37 @@
+diff --git a/FDTD/extensions/operator_ext_lorentzmaterial.cpp b/FDTD/extensions/operator_ext_lorentzmaterial.cpp
+index ed6358c..3319039 100644
+--- a/FDTD/extensions/operator_ext_lorentzmaterial.cpp
++++ b/FDTD/extensions/operator_ext_lorentzmaterial.cpp
+@@ -1,3 +1,4 @@
++#include <cstdio>
+ /*
+ *	Copyright (C) 2010 Thorsten Liebig (Thorsten.Liebig@gmx.de)
+ *
+@@ -446,7 +447,13 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ 								    !std::isfinite(c) || (C_L[n] > 0 && c <= 0))
+ 									throw lorentz_quadrature::Error("invalid stored electric ADE coefficients");
+ 							}
+-							if (L_L[n]>0)
++							if (order==0 && pos[0]==3 && pos[1]==4 && (pos[2]==3 || pos[2]==5) && n==0) {
++                                std::fprintf(stderr, "FB380 %u %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g\n",
++                                    unsigned(pos[2]), double(dT), double(m_Op->EC_C[n][index]), double(L_D[n]), double(R_D[n]), double(C_L[n]),
++                                    double(m_Op->GetVI(n,pos[0],pos[1],pos[2])), double(v_int[n].back()), double(v_ext[n].back()), double(v_Lor[n].back()),
++                                    double(m_Op->GetEdgeArea(n,pos)), double(m_Op->GetEdgeLength(n,pos)));
++                            }
++                            if (L_L[n]>0)
+ 								i_Lor[n].push_back(dT/L_L[n]/m_Op->GetIV(n,pos[0],pos[1],pos[2]));
+ 							else
+ 								i_Lor[n].push_back(0);
+@@ -525,7 +532,11 @@ bool Operator_Ext_LorentzMaterial::BuildExtension()
+ 			{
+ 				v_Lor_ADE[order][n]  = new FDTD_FLOAT[m_LM_Count.at(order)];
+ 				for (unsigned int i=0; i<m_LM_Count.at(order); ++i)
+-					v_Lor_ADE[order][n][i] = v_Lor[n].at(i);
++					{
++						v_Lor_ADE[order][n][i] = v_Lor[n].at(i);
++						if (order==0 && n==0 && v_pos[0][i]==3 && v_pos[1][i]==4 && (v_pos[2][i]==3 || v_pos[2][i]==5))
++							std::fprintf(stderr, "FBSTORE %u %.17g %.17g %.17g\n", unsigned(v_pos[2][i]), double(v_int_ADE[order][n][i]), double(v_ext_ADE[order][n][i]), double(v_Lor_ADE[order][n][i]));
++					}
+ 			}
+ 			if (m_curr_Lor_ADE_On[order])
+ 			{
