@@ -8,7 +8,7 @@
     "started: true marks an item whose work has begun before its first PR. Items without links keep the status and release written here.",
     "Legacy pre-0.7.0 cards retain their historical release baseline. Their former issue numbers no longer identify the same work in the current repository, so those unverified links were removed. Only verified current-repository links are refreshed."
   ],
-  "updated": "2026-11-30",
+  "updated": "2026-12-12",
   "repo": "ismailakdag/fairbeam",
   "issueUrl": "https://github.com/ismailakdag/fairbeam/issues",
   "releaseUrl": "https://github.com/ismailakdag/fairbeam-releases/releases/tag/v{version}",
@@ -583,52 +583,52 @@
         },
         {
           "title": "MCP preview, run estimation and version tools",
-          "description": "Report the Fairbeam and openEMS versions in status, render orthographic SVG design previews without a browser (render_design), and estimate mesh cell count, memory and runtime before starting FDTD (estimate_run).",
+          "description": "Report the Fairbeam and openEMS versions in status, render orthographic PNG design previews without a browser (render_design), and estimate mesh cell count, memory and runtime before starting FDTD (estimate_run).",
           "links": [411, 412],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         },
         {
           "title": "Quarter-turn camera controls and steady sweep inputs",
           "description": "Rotate the 3D view camera in 90° steps from the toolbar or context menu without changing model coordinates, and keep parameter-sweep input focus while typing.",
           "links": [413],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         },
         {
           "title": "Folded dipole, ground-plane and Yagi calculator drafts",
           "description": "Starting dimensions and one-click editable 3D drafts on Start for half-wave folded dipoles, quarter-wave radial ground-plane verticals and 3-element Yagi-Uda arrays.",
           "links": [420],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         },
         {
           "title": "Solids JSON export and import with parameter deltas",
           "description": "Export selected solids, a component folder or all solids to JSON and import them into another design with referenced parameter and custom material delta preview and conflict choices.",
           "links": [422],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         },
         {
           "title": "Live optimizer progress and saved energy-decay plots",
           "description": "Stream intra-evaluation solver progress and a continuous elapsed clock during optimization, and plot the saved FDTD field-energy decay trace in completed run Summaries.",
           "links": [417, 419],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         },
         {
           "title": "Sweep fault isolation and desktop run-server recovery",
           "description": "Continue remaining parameter-sweep points when an individual point fails, coalesce run-list polling, and restart an exited managed desktop run server in place.",
           "links": [421],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         },
         {
           "title": "Expandable and resizable configuration dialogs",
           "description": "Header Expand/Restore toggle and bottom-right resize grip on configuration dialogs with responsive multi-column mesh grids and QHD/4K panel and dock bounds.",
           "links": [423],
           "status": "available",
-          "release": "next"
+          "release": "0.9.0"
         }
       ]
     },
