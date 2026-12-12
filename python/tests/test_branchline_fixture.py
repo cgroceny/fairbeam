@@ -55,23 +55,18 @@ def audit_header(text,meta):
                 excitation_timesteps=int(pulse[1]))
 
 
-def acquire_serial(out,n,rate=10.,*,max_wall_seconds=1800.,**options):
+def acquire_serial(out,n,rate=10.,**options):
     out=Path(out).resolve()
     if out.exists():
         raise ValueError("fresh output directory required")
-    if (isinstance(max_wall_seconds,bool) or not isinstance(max_wall_seconds,(int,float))
-            or not np.isfinite(max_wall_seconds) or max_wall_seconds<=0):
-        raise ValueError("positive finite per-port wall limit required")
-    deadline=max_wall_seconds
     _,meta=f.build(n,1,**options)
     estimate=forecast(meta,rate)
-    if estimate>deadline:
-        raise ValueError(f"forecast {estimate/60:.2f} min per port exceeds {deadline/60:g}. Defer before launch.")
+    if estimate>1800:
+        raise ValueError(f"forecast {estimate/60:.2f} min per port exceeds 30; defer before launch")
     out.mkdir(parents=True)
     source,runtime=f.identity(),f.runtime_identity()
     progress=dict(status="prepared",options=options,n=n,source_sha256=source,runtime=runtime,
-        limits=f.LIMITS,estimated_seconds_per_port=estimate,rate_assumption_mcps=rate,
-        source_deadline_seconds=deadline,ports=[])
+        limits=f.LIMITS,estimated_seconds_per_port=estimate,rate_assumption_mcps=rate,ports=[])
     f.save(out/"progress.json",progress)
     for port in range(1,5 if meta["kind"]=="hybrid" else 3):
         if source!=f.identity() or runtime!=f.runtime_identity():
@@ -94,7 +89,7 @@ def acquire_serial(out,n,rate=10.,*,max_wall_seconds=1800.,**options):
             progress.update(status="running",active_port=port,active_launcher_pid=proc.pid)
             f.save(out/"progress.json",progress)
             try:
-                code=wait_owned(proc,seconds=deadline)
+                code=wait_owned(proc,seconds=1800.)
             except BaseException as error:
                 failure=repr(error)
                 raise
@@ -105,7 +100,7 @@ def acquire_serial(out,n,rate=10.,*,max_wall_seconds=1800.,**options):
                 release_group(proc)
                 f.save(out/f"port{port}.worker.json",dict(command=command,pid=proc.pid,exit_code=code,
                     failure=failure,wall_seconds=time.time()-wall,monotonic_seconds=time.monotonic()-start,
-                    deadline_seconds=deadline,estimated_seconds=estimate))
+                    deadline_seconds=1800.,estimated_seconds=estimate))
                 if failure or code:
                     progress.update(status="failed",reason=failure or f"worker exit {code}",qualified=False,active_launcher_pid=None)
                     f.save(out/"progress.json",progress)
@@ -192,6 +187,14 @@ class BranchlineControls(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"incorrect arm design for n4"):
                 f.study("unread-output",arm_design=f.CORNER_ESTIMATE)
         self.assertEqual(read.call_count,1)
+
+    def test_corner_estimate_n8_at_65_mcps_is_deferred_before_spawn(self):
+        with tempfile.TemporaryDirectory() as temp,patch(__name__+".popen_group") as start:
+            out=Path(temp)/"n8"
+            with self.assertRaisesRegex(ValueError,"exceeds 30"):
+                acquire_serial(out,8,65.,arm_design=f.CORNER_ESTIMATE)
+            start.assert_not_called()
+            self.assertFalse(out.exists())
 
     def test_thirds_brackets_cover_actual_metal_edges_without_sliver_cells(self):
         for n in f.MESHES:
@@ -381,9 +384,6 @@ class BranchlineControls(unittest.TestCase):
         for rate in (True,0,-1,np.nan):
             with self.assertRaises(ValueError):
                 forecast({},rate)
-        for seconds in (True,0,-1,np.inf,"2700"):
-            with self.assertRaisesRegex(ValueError,"per-port wall limit"):
-                acquire_serial("unstarted",4,max_wall_seconds=seconds)
 
     def test_failed_native_audit_retains_receipt_and_stops_next_excitation(self):
         class ReturnedWorker:
@@ -402,14 +402,12 @@ class BranchlineControls(unittest.TestCase):
                     patch(__name__+".release_group"),patch(__name__+".audit_header",return_value={}), \
                     patch.object(f,"read",return_value=(None,None,None,dict(native_stop=False))):
                 with self.assertRaisesRegex(ValueError,"native audit"):
-                    acquire_serial(out,4,79.325356669,max_wall_seconds=2700.)
+                    acquire_serial(out,4,79.325356669)
                 self.assertEqual(start.call_count,1)
             progress=json.loads((out/"progress.json").read_text())
             self.assertEqual(progress["status"],"rejected")
             self.assertIsNone(progress["active_launcher_pid"])
-            self.assertEqual(progress["source_deadline_seconds"],2700.)
-            receipt=json.loads((out/"port1.worker.json").read_text())
-            self.assertEqual(receipt["deadline_seconds"],2700.)
+            self.assertTrue((out/"port1.worker.json").is_file())
 
     def test_successful_last_mesh_does_not_hide_failed_first_mesh(self):
         ref=f.reference()
@@ -459,8 +457,6 @@ def main():
     parser.add_argument("--cap-ns",type=float,default=f.CAP_S*1e9)
     parser.add_argument("--dt-factor",type=float,choices=(f.CONTROL_DT_FACTOR,f.DT_FACTOR),default=f.DT_FACTOR)
     parser.add_argument("--rate-mcps",type=float,default=10.)
-    parser.add_argument("--max-wall-seconds",type=float,default=1800.,
-                        help="maximum wall time per serial FDTD worker, default 1800 seconds")
     parser.add_argument("--worker-case",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--port",type=int,choices=(1,2,3,4),default=1,help=argparse.SUPPRESS)
     args=parser.parse_args()
@@ -486,8 +482,7 @@ def main():
     elif args.worker_case:
         print(json.dumps(f.acquire(args.out,mesh,args.port,**options),indent=2))
     else:
-        print(json.dumps(acquire_serial(args.out,mesh,args.rate_mcps,
-                                       max_wall_seconds=args.max_wall_seconds,**options),indent=2))
+        print(json.dumps(acquire_serial(args.out,mesh,args.rate_mcps,**options),indent=2))
 
 
 if __name__=="__main__":
