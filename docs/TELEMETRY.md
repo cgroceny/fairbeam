@@ -36,6 +36,20 @@ Reports in the schemas of earlier versions are validated and acknowledged, but n
 
 `node scripts/stats-summary.mjs --releases-only` reads public GitHub release asset totals without a token. Download counts are requests, not unique people or installs; retries and updates can increase them. This requires no app opt-in.
 
+The home page requests `GET /api/project-stats` on the same origin. The server reads public stars from
+`ismailakdag/fairbeam` and public release totals from `ismailakdag/fairbeam-releases`. It sends no
+visitor identifiers to GitHub and never queries the install database. The CDN caches the result for
+six hours and can serve the previous result during a refresh. A visit triggers refresh after expiry.
+The timestamp stays with the counts. If the API is unavailable, the dated HTML remains usable.
+
+Only stable Windows setup EXEs and macOS DMGs matching the version tag contribute to the estimate.
+To record verification downloads without a site deployment, put one hidden comment in the GitHub
+release description, for example `<!-- fairbeam-tests windows=3 macos=2 -->`. Use cumulative totals
+for that release, counting only known downloads of those two installer files. This replaces the
+older per-release entry in `api/_github.js`. A deduction cannot exceed the corresponding asset count.
+After subtraction the site rounds down to hundreds. GitHub does not distinguish other test downloads.
+Run `npm run check:site` for the offline fixtures and fallback checks.
+
 ## Verification
 
 `npm run check:telemetry` checks payload validation, the Redis commands (which must contain no install ID, address or header), deduplication contracts, consent gating, weekly scheduling, random ID generation/regeneration, release totals and pagination without production requests. Rust core tests run in a temporary crate with `--features telemetry`, without building the desktop app. `FAIRBEAM_USAGE_URL=http://127.0.0.1:5354 node scripts/check-telemetry-ui.mjs` checks English/Turkish consent and Settings flows with a fake native bridge and screenshots in `/tmp`. For the real Redis script, set `FAIRBEAM_REDIS_SERVER` and `FAIRBEAM_REDIS_CLI` to local Redis binaries and run `node scripts/check-telemetry-redis.mjs`. It uses a disposable Unix-socket instance with persistence off and verifies the salt script, deduplication, tuple isolation, salt rotation and expiry without contacting production. Public English and Turkish notices are on [the privacy page](https://fairbeam.org/privacy.html).
