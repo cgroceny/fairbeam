@@ -7,7 +7,7 @@ import { quickBundle } from "../geometry";
 import { designChecks, type Check } from "../checks";
 import { checkMessage } from "../checkText";
 import { applyTransform, displacesOriginal, portsAtShapes, transformPreview, type TransformTarget } from "../transformModel";
-import { setPreviewGeometry, setTransformSourceGeometry, setTransformGuide, setTransformRequest, transformRequest } from "../transforms";
+import { setPreviewGeometry, setTransformSourceGeometry, setTransformGuide, setTransformHandles, setTransformRequest, transformRequest, type HandleUpdate } from "../transforms";
 import type { Axis, Design, DesignTransform, Expr, Vec3 } from "../types";
 import "../../styles/designer-ux.css";
 import { latestPickedPoint, pickedPoints } from "../pointTools";
@@ -147,6 +147,7 @@ function TransformDialog(props: { type: DesignTransform["type"]; target: Transfo
     clearTimeout(previewTimer);
     cancelAnimationFrame(fitFrame ?? 0);
     stopTransformPlacement();
+    setTransformHandles(null);
     setTransformGuide(null);
     setTransformSourceGeometry([]);
     setPreviewGeometry([]);
@@ -176,9 +177,56 @@ function TransformDialog(props: { type: DesignTransform["type"]; target: Transfo
   );
   const fieldIssue = (field: string) => problems().find((c) => c.path.endsWith(`.${field}`));
   const buildPreview = (design: Design) => {
-    try { return quickBundle(design, names().names, null); }
+    // These are only the selected parts. Their outlines remain editable when excluded from a simulation.
+    const parts = design.parts.map(p => p.simulation_enabled === false ? { ...p, simulation_enabled: true } : p);
+    try { return quickBundle({ ...design, parts }, names().names, null); }
     catch { return null; }
   };
+  const originalGeometry = createMemo(() => {
+    const selected = target();
+    const parts = sourceParts().map(p => selected.type === "primitive" ? { ...p, primitives: [p.primitives[selected.j]] } : p);
+    return buildPreview({ ...baseline, parts, ports: [], resistors: [] })?.parts.flatMap(p => p.primitives) ?? [];
+  });
+  const meshCenter = createMemo(() => {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const primitive of originalGeometry()) {
+      for (let i = 0; i < 3; i++) {
+        lo[i] = Math.min(lo[i], primitive.bbox[0][i]);
+        hi[i] = Math.max(hi[i], primitive.bbox[1][i]);
+      }
+    }
+    const midpoint = lo.map((v, i) => (v + hi[i]) / 2) as [number, number, number];
+    return midpoint.every(Number.isFinite) ? midpoint : null;
+  });
+  const resolved = (vec: Vec3) => vec.map(v => evaluate(v, names().names)) as [number, number, number];
+  createEffect(() => {
+    const mode = operation(), middle = meshCenter();
+    if (!middle || mode === "mirror" || placing()) { setTransformHandles(null); return; }
+    try {
+      const position = mode === "translate" ? resolved(step()).map((v, i) => v + middle[i]) as [number, number, number]
+        : resolved(mode === "rotate" ? center() : origin());
+      // A malformed expression stays editable via the fields; a drag never replaces it implicitly.
+      const vector = mode === "scale" ? factors() : step();
+      const base = mode === "rotate" ? null : resolved(vector);
+      const degrees = mode === "rotate" ? evaluate(angle(), names().names) : 0;
+      const startAxis = axis(), sameScale = uniform();
+      setTransformHandles({ mode, position, update: (update: HandleUpdate) => {
+        if (update.mode === "rotate") {
+          setAxis(update.axis);
+          setAngle(pickCoordinate((startAxis === update.axis ? degrees : 0) + update.degrees));
+        } else if (base && update.mode === "scale") {
+          const multiplier = update.value.find(v => v !== 1) ?? 1;
+          setFactors(vector.map((v, i) => {
+            const k = sameScale ? multiplier : update.value[i];
+            return k === 1 ? v : pickCoordinate(base[i] * k);
+          }) as Vec3);
+        } else if (base && update.mode === "translate") {
+          setPickedTranslation(false);
+          setStep(vector.map((v, i) => update.value[i] === 0 ? v : pickCoordinate(base[i] + update.value[i])) as Vec3);
+        }
+      } });
+    } catch { setTransformHandles(null); }
+  });
   // The ports that touch the selected metal before the transform: ports are placed by their own
   // coordinates and do not follow a shape that moves, turns or mirrors, so they would no longer span
   // the feed gap. Warned prominently, with a button that selects each one (transformModel.ts).
@@ -187,7 +235,7 @@ function TransformDialog(props: { type: DesignTransform["type"]; target: Transfo
   const affectedPorts = createMemo(() => {
     if (!displaces()) return [];
     const selected = target();
-    const originals = sourceParts().map((p) => (selected.type === "primitive" ? { ...p, primitives: [p.primitives[selected.j]] } : p));
+    const originals = sourceParts().filter(p => p.simulation_enabled !== false).map((p) => (selected.type === "primitive" ? { ...p, primitives: [p.primitives[selected.j]] } : p));
     const boxes = buildPreview({ ...baseline, parts: originals, ports: [], resistors: [] })?.parts.filter((p) => p.type === "Metal").map((p) => p.bbox) ?? [];
     return boxes.length ? portsAtShapes(baseline, boxes, names().names) : [];
   });
@@ -209,9 +257,7 @@ function TransformDialog(props: { type: DesignTransform["type"]; target: Transfo
     }
     previewSignature = signature;
     setPreviewGeometry(geometry);
-    const selected = target();
-    const originalParts = sourceParts().map(p => selected.type === "primitive" ? {...p,primitives:[p.primitives[selected.j]]} : p);
-    setTransformSourceGeometry(buildPreview({...baseline,parts:originalParts,ports:[],resistors:[]})?.parts.flatMap(p=>p.primitives) ?? []);
+    setTransformSourceGeometry(originalGeometry());
     try {
       const point = (operation() === "rotate" ? center() : mirrorPoint()).map(x => evaluate(x,names().names)) as [number,number,number];
       setTransformGuide(operation() === "rotate" || operation() === "mirror" ? {
@@ -507,6 +553,7 @@ function TransformDialog(props: { type: DesignTransform["type"]; target: Transfo
               </label>
             </fieldset>
             <VecInputs label={t("transform.origin")} values={origin()} setValues={setOrigin} path="origin" issue={fieldIssue} />
+            <Show when={meshCenter()}>{p => <button type="button" class="btn btn-ghost btn-sm" onClick={() => setOrigin([...p()])}>{t("transform.useMeshCenter")}</button>}</Show>
             <p class="note" role="status">
               {t("transform.scaleNote")}
             </p>
@@ -521,6 +568,7 @@ function TransformDialog(props: { type: DesignTransform["type"]; target: Transfo
               issue={fieldIssue}
               pickedAction={() => useLatestPoint(setCenter)}
             />
+            <Show when={meshCenter()}>{p => <button type="button" class="btn btn-ghost btn-sm" onClick={() => setCenter([...p()])}>{t("transform.useMeshCenter")}</button>}</Show>
             <ExprField
               label={t("transform.angle")}
               unit="°"

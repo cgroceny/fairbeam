@@ -48,6 +48,13 @@ class ParseLogTest(unittest.TestCase):
         self.assertEqual(_parse_log(SLOW, -40, 60000)["timestep_s"], 3.94767e-13)
         self.assertAlmostEqual(dgauss_duration_s(3e9) * 1e9, 2.071, places=3)
 
+    def test_builtin_gaussian_records_the_native_pulse_length(self):
+        text = FAST.replace("3120 iterations", "3432 iterations").replace(
+            "Running FDTD engine", "Excitation signal length is: 3130 timesteps (1.08681e-08s)\nRunning FDTD engine")
+        self.assertEqual(_parse_log(text, -70, 8741, gaussian=True)["excitation_timesteps"], 3130)
+        self.assertNotIn("excitation_timesteps", _parse_log(text, -70, 8741))
+        self.assertNotIn("excitation_timesteps", _parse_log(FAST, -70, 8741, gaussian=True))
+
     def test_slow_converged_run(self):
         s = _parse_log(SLOW, -40, 60000)
         self.assertEqual(s["grid"], [45, 25, 38])

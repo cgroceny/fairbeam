@@ -32,7 +32,7 @@ interface Ctx {
   host: HTMLElement;
   canvas: HTMLCanvasElement;
   scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  camera: () => THREE.Camera;
   requestRender: () => void;
   bundle: () => Bundle | null;
 }
@@ -146,7 +146,7 @@ export function attachVertexOverlay(ctx: Ctx): () => void {
     const mx = e.clientX - r.left, my = e.clientY - r.top;
     const v = new THREE.Vector3();
     const dist = (p: V3) => {
-      v.set(...p).project(camera);
+      v.set(...p).project(camera());
       if (v.z > 1) return Infinity;
       return Math.hypot((v.x + 1) / 2 * r.width - mx, (1 - v.y) / 2 * r.height - my);
     };
@@ -207,7 +207,7 @@ export function attachVertexOverlay(ctx: Ctx): () => void {
     if (!prim) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 4) return;
     drag.moved = true;
-    const c = planeSnap(e, { canvas, camera, axis: drag.axis, value: drag.value, origin: drag.origin, geo: drag.geo, points: [], free: e.altKey });
+    const c = planeSnap(e, { canvas, camera: camera(), axis: drag.axis, value: drag.value, origin: drag.origin, geo: drag.geo, points: [], free: e.altKey });
     drag.cursor = c;
     if (!c) { drag.world = null; return; }
     const world: V3 = [0, 0, 0];

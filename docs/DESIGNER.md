@@ -236,7 +236,9 @@ directivity rather than its gain.
   Use the numpad (also with Num Lock off) or the number row. Camera shortcuts work while 3D is
   visible, except inside fields, editors, menus, dialogs, or an active drawing tool. With the 3D
   view focused, arrows orbit (Shift pans), +/− zoom, and Space or F fits the model. Orbiting away
-  from a preset clears its pressed state. The number-row aliases are provided for laptop keyboards.
+  from a preset clears its pressed state. **Iso (0)** uses parallel projection and equal scale
+  along the three world axes. Orbiting away or choosing a different preset restores perspective.
+  The number-row aliases are provided for laptop keyboards.
   **Rotate view 90°** turns the view clockwise from the 3D toolbar. Right-click a solid
   for clockwise and counterclockwise actions. This changes only the camera display, never
   the antenna or simulation coordinates. Fit, pan and zoom retain the turn; choosing a
@@ -244,7 +246,7 @@ directivity rather than its gain.
   the design's Opening view.
 
   **Opening view**: View › Opening view › **Save** keeps the current camera in the design (as `view`:
-  the camera position and the point it looks at, in mm). The design then opens with that camera
+  the camera position, the point it looks at and, for a parallel projection, its visible height in mm). The design then opens with that camera
   instead of the fitted isometric view, so a small detail (a probe tip on a large tooth, a feed under
   a board) is in sight from the start. **Go to** returns to it and **Clear** removes it. Saving and
   clearing are undo steps, Python Apply keeps the view, and the solver and the exports ignore it.
@@ -522,6 +524,11 @@ overlap, the higher priority wins (metal 10, dielectric 0 by default; a shape ca
 Select a part to rename it, change its material, put it in a component folder, add shapes, cuts or
 transforms.
 
+Clear **Include solid in simulation** in Properties to omit the solid and its copies from the
+solver geometry and automatic mesh. It stays in the design tree when you save and reopen the
+project. Select it there and check the box to include it again. Ports keep their configured
+positions, so check feed contacts after excluding a conductor.
+
 **Components.** A part's Component field is a folder path such as `antenna/feed`; the tree groups
 the parts in folders by it. The build ignores it (the exported Python names
 it in a comment). A design without components loads unchanged: every part is at the top level.
@@ -720,6 +727,11 @@ chosen as **Operation**:
   unsupported and produce a validation error.
 - **Mirror** across the plane through a **Point on plane** whose **Plane normal axis** is x, y or
   z; **Keep original (add mirrored copy)** decides whether the original stays.
+
+Drag a colored arrow to move along its axis, a square handle to scale, or a ring to rotate.
+The panel shows the resulting values. **Apply** commits the preview and **Cancel** discards it.
+For rotation or scaling, **Use mesh center** places the pivot halfway between the minimum and
+maximum world coordinates of the selected geometry on each axis, including its existing transforms.
 
 **Duplicate** (Home › Edit, or Ctrl/Cmd+D) copies the selected solid, shape, port, lumped element,
 parameter or material; **Delete** removes the selection (a material or a parameter only while nothing
@@ -1819,6 +1831,12 @@ fairbeam import-pcb board.gtl board.gbl board.gko board.drl --substrate RO4003C 
   part a **live Boolean subtraction** (outlines minus holes, see Cuts above): the
   stored sheets are the exact difference, and the operands stay editable. An island inside a hole
   is a separate part (`top_copper_islands`).
+- **Mesh size.** Rebuild the preview to see the X, Y and Z cell counts. A narrow copper trace,
+  a clearance or a via can add grid planes across the board. For a hole, the mesher checks
+  whether a narrow polygon is joined along both sides to the surrounding copper. When the
+  adjacent sheet is broad enough, it records the internal seam in `mesh.auto.internal_polygon_seams`
+  and bases refinement on the physical edges. To diagnose a large board, include the layer mapping,
+  design frequency, substrate thickness and the preview's mesh report with the Gerber files.
 - **Ports.** None: the importer cannot know the feed. The report says "add a port at the feed".
 
 The **import report** (printed by the command) lists the layers and their roles, what was created

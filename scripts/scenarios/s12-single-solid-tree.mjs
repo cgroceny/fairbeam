@@ -41,6 +41,27 @@ export default {
       await s.clickSel(`${row()} .nt-eye`);
       assert.equal(await s.page.$eval(row(), el => el.classList.contains('nt-hidden')), false);
     });
+    await s.step('exclude a solid, reopen it, and include it again from Properties', async () => {
+      await s.clickSel(row()); await s.showDesignPanel('side');
+      const id = await s.store((i, m) => m.s.fieldId(`parts[${i}].simulation_enabled`), single);
+      const selector = `#${id}`;
+      const read = () => s.store((i, m) => JSON.parse(JSON.stringify(m.s.draft.parts[i])), single);
+      const original = await read();
+      assert.equal(await s.page.$eval(selector, el => el.checked), true);
+      assert.equal(await s.page.$eval(selector, el => el.labels[0].textContent.trim()), await s.T('props.part.includeInSimulation'));
+      await s.clickSel(selector);
+      assert.deepEqual(await read(), { ...original, simulation_enabled: false });
+      await s.click('ribbon.tab.home', { sel: '.rb-tab' }); await s.click('common.save', { sel: '.rb-btn' });
+      await s.waitFor(async () => !(await import('/src/designer/store.ts')).dirty());
+      await s.page.reload({ waitUntil: 'domcontentloaded' }); await s.wait('.rb');
+      await s.showDesignPanel(); await s.clickSel(row()); await s.showDesignPanel('side');
+      await s.wait(selector);
+      assert.equal(await s.page.$eval(selector, el => el.checked), false);
+      assert.deepEqual(await read(), { ...original, simulation_enabled: false });
+      await s.clickSel(selector);
+      assert.deepEqual(await read(), original);
+      await s.showDesignPanel();
+    });
     await s.step('primitive picks highlight the merged row and F2 renames it with Undo', async () => {
       await s.store((i, m) => m.s.setSelection({ type: 'primitive', i, j: 0 }), single);
       await s.waitFor(sel => document.querySelector(sel)?.getAttribute('aria-selected') === 'true', row());

@@ -18,7 +18,7 @@ const VIEWS = [
   { id: 'left', label: 'viewport.view.left', shortcut: '4', key: '4', numpadKey: 'ArrowLeft' },
 ];
 const DIRECTIONS = {
-  iso: [1, -1.25, 0.85], top: [0, -0.0001, 1], bottom: [0, 0.0001, -1],
+  iso: [1, -1, 1], top: [0, -0.0001, 1], bottom: [0, 0.0001, -1],
   front: [0, -1, 0.0001], back: [0, 1, 0.0001], right: [1, 0, 0.0001], left: [-1, 0, 0.0001],
 };
 
@@ -83,7 +83,8 @@ async function cameraSnapshot(page) {
     const { camera, controls } = debug;
     const target = controls.target.toArray();
     const position = camera.position.toArray();
-    return { target, position, distance: camera.position.distanceTo(controls.target) };
+    return { target, position, distance: camera.position.distanceTo(controls.target),
+      orthoHeight: camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom : null };
   });
 }
 
@@ -169,6 +170,129 @@ async function createBox(page, translations) {
   await page.waitForFunction(() => !!window.__fairbeam?.camera && document.querySelector('.viewport canvas.vp-canvas'));
 }
 
+async function checkIsometricProjection(page) {
+  await page.focus('.viewport');
+  await page.keyboard.press('0');
+  await page.keyboard.press('f');
+  const project = async () => page.evaluate(async () => {
+    const { camera, controls, renderer } = window.__fairbeam;
+    if (!camera.isOrthographicCamera || controls.object !== camera) throw new Error('Iso requires an orthographic render and input camera');
+    const rect = renderer.domElement.getBoundingClientRect(), at = controls.target;
+    const px = p => { const q = p.clone().project(camera); return [q.x * rect.width / 2, -q.y * rect.height / 2]; };
+    const axes = [];
+    for (const depth of [-2, 2]) {
+      const base = at.clone().addScaledVector(camera.getWorldDirection(at.clone()), depth), a = px(base);
+      axes.push(['x', 'y', 'z'].map(axis => {
+        const p = base.clone(); p[axis] += 1;
+        const b = px(p); return [b[0] - a[0], b[1] - a[1]];
+      }));
+    }
+    const b = (await import('/src/state.ts')).bundle();
+    const corners = b.parts.flatMap(p => p.bbox.flatMap(x => p.bbox.flatMap(y => p.bbox.map(z =>
+      controls.target.clone().set(x[0], y[1], z[2]).project(camera).toArray()))));
+    return { axes, fit: corners.every(p => p.every(v => Math.abs(v) < 1)), height: (camera.top - camera.bottom) / camera.zoom };
+  });
+  const initial = await project();
+  assert.ok(initial.fit, 'Fit contains the model in the orthographic frustum');
+  for (const width of [1280, 1024]) {
+    await page.setViewport({ width, height: 768 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const { axes, height } = await project();
+    assert.equal(height, initial.height, 'resize preserves vertical field');
+    const n = Math.hypot(...axes[0][0]);
+    for (let i = 0; i < 3; i++) {
+      assert.ok(Math.abs(Math.hypot(...axes[0][i]) / n - 1) < .005, 'world axes have equal screen length');
+      assert.ok(axes[0][i].every((v, k) => Math.abs(v - axes[1][i][k]) < 1e-7), 'parallel edges are depth independent');
+    }
+  }
+  const hit = await page.evaluate(async () => {
+    const { renderer, camera, controls } = window.__fairbeam, rect = renderer.domElement.getBoundingClientRect();
+    const b = (await import('/src/state.ts')).bundle(), part = b.parts[0];
+    const c = controls.target.clone().fromArray(part.bbox[0]).lerp(controls.target.clone().fromArray(part.bbox[1]), .5).project(camera);
+    const x = rect.left + (1 + c.x) * rect.width / 2, y = rect.top + (1 - c.y) * rect.height / 2;
+    if (document.elementFromPoint(x, y) !== renderer.domElement) throw new Error('Projected part must be visible');
+    return { x, y, name: part.name };
+  });
+  await page.evaluate(() => window.addEventListener('fairbeam:pick', e => { window.__pickedIsoPart = e.detail; }, { once: true }));
+  await page.mouse.click(hit.x, hit.y);
+  assert.equal(await page.evaluate(() => window.__pickedIsoPart), hit.name, 'picking hits the part at its orthographic projection');
+}
+
+async function checkTransformHandles(page, translations) {
+  await page.evaluate(async () => {
+    const { edit } = await import('/src/designer/store.ts');
+    edit(d => { d.parts[0].primitives = [{ kind: 'box', start: [10, -2, 1], stop: [14, 8, 7] }]; });
+  });
+  for (const [operation, handle] of [['move', 'X'], ['scale', 'X'], ['rotate', 'Z']]) {
+    await page.evaluate(async operation => {
+      if (operation === 'rotate') {
+        const { edit } = await import('/src/designer/store.ts');
+        edit(d => { d.parts[0].simulation_enabled = false; });
+      }
+      const { openTransform } = await import('/src/designer/transforms.ts');
+      openTransform(operation, { type: 'part', i: 0 });
+    }, operation);
+    await page.waitForSelector('.tf-panel button[type="submit"]:enabled');
+    if (operation !== 'move') {
+      await clickButton(page, translations['transform.useMeshCenter'], '.tf-panel');
+      await page.waitForFunction(() => {
+        const controls = window.__fairbeam.scene.getObjectByName('transform-handles')?.controls;
+        return controls?.object.position.toArray().join(',') === '12,3,4';
+      });
+    }
+    await page.evaluate(view => {
+      for (const detail of [view, 'fit']) document.querySelector('.viewport').dispatchEvent(new CustomEvent('fairbeam:view', { detail }));
+    }, operation === 'move' ? 'iso' : 'top');
+    const pose = await cameraSnapshot(page);
+    const start = await page.evaluate(async handle => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { camera, renderer, scene } = window.__fairbeam;
+      const helper = scene.getObjectByName('transform-handles'), controls = helper.controls;
+      const canvas = renderer.domElement, rect = canvas.getBoundingClientRect();
+      const p = controls.object.position.clone().project(camera);
+      const cx = rect.left + (p.x + 1) * rect.width / 2, cy = rect.top + (1 - p.y) * rect.height / 2;
+      for (let dx = 16; dx < 105; dx += 3) for (let dy = -32; dy <= 32; dy += 4) {
+        const x = cx + dx, y = cy + dy;
+        if (document.elementFromPoint(x, y) !== canvas) continue;
+        controls.pointerHover({ x: 2 * (x - rect.left) / rect.width - 1, y: 1 - 2 * (y - rect.top) / rect.height });
+        if (controls.axis === handle) return { x, y };
+      }
+      throw new Error('No visible ' + controls.mode + ' ' + handle + ' handle');
+    }, handle);
+    const fields = () => page.$$eval('.tf-panel input[type=text]', es => es.map(e => e.value));
+    const before = await fields();
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 20, start.y + 9, { steps: 4 });
+    await page.mouse.up();
+    const after = await fields();
+    assert.notDeepEqual(after, before, operation + ' drag updates the dialog');
+    const values = await page.$eval('.tf-panel .dz-vec-row', row => [...row.querySelectorAll('input')].map(e => Number(e.value)));
+    if (operation === 'move') assert.deepEqual(values.slice(1), [0, 0], 'X translation preserves Y and Z');
+    if (operation === 'scale') assert.ok(values.every(v => v === values[0] && v > 0 && v !== 2), 'uniform scale changes all three factors together');
+    assert.deepEqual(await cameraSnapshot(page), pose, operation + ' drag leaves the camera in place');
+    await page.waitForSelector('.tf-panel button[type="submit"]:enabled');
+    if (operation === 'rotate') {
+      await clickButton(page, translations['common.apply'], '.tf-panel');
+      await page.waitForSelector('.tf-panel', { hidden: true });
+      const saved = await page.evaluate(async () => JSON.parse(JSON.stringify((await import('/src/designer/store.ts')).draft.parts[0].transforms.at(-1))));
+      assert.deepEqual(saved.center, [12, 3, 4]);
+      assert.equal(saved.axis, 'z');
+      assert.ok(Number.isFinite(saved.angle) && saved.angle !== 90);
+      await page.evaluate(async () => {
+        const { draft, edit } = await import('/src/designer/store.ts');
+        if (draft.parts[0].simulation_enabled !== false) throw new Error('Editing enabled an excluded solid');
+        edit(d => { delete d.parts[0].simulation_enabled; });
+      });
+    } else {
+      await clickButton(page, translations['common.cancel'], '.tf-panel');
+      assert.equal(await page.evaluate(async () => (await import('/src/designer/store.ts')).draft.parts[0].transforms?.length ?? 0), 0);
+    }
+    await page.waitForFunction(() => !window.__fairbeam.scene.getObjectByName('transform-handles'));
+  }
+  console.log('PASS real pointer translation, uniform scale and rotation, mesh-center pivot, Cancel and Apply');
+}
+
 try {
   for (const language of ['en', 'tr']) {
     let context;
@@ -191,6 +315,8 @@ try {
     await clickButton(page, translations['home.newProject.create'], '.home');
     await page.waitForSelector('.viewport canvas.vp-canvas');
     await createBox(page, translations);
+    if (language === 'en') await checkIsometricProjection(page);
+    if (language === 'en') await checkTransformHandles(page, translations);
 
     await selectRibbonTab(page, 'view');
     await checkUniqueIcons(page, translations, language);
@@ -350,12 +476,18 @@ try {
     // The opening view: View › Opening view › Save keeps this camera in the design, Go to returns to it, and the
     // saved design opens there (not at the fitted isometric view).
     const samePose = (a, b, message) => {
+      assert.equal(a.orthoHeight, b.orthoHeight, message + ' projection and zoom');
       for (let i = 0; i < 3; i++) {
         assert.ok(Math.abs(a.position[i] - b.position[i]) < 2e-4, `${message}: camera[${i}] ${a.position[i]} vs ${b.position[i]}`);
         assert.ok(Math.abs(a.target[i] - b.target[i]) < 2e-4, `${message}: target[${i}] ${a.target[i]} vs ${b.target[i]}`);
       }
     };
     await seedCamera(page, [1.5, -2.5, 0.75], [0.6, -0.5, 0.62], 23.5);
+    if (language === 'en') {
+      await page.focus('.viewport');
+      await page.keyboard.press('0');
+      await page.keyboard.press('=');
+    }
     const opening = await cameraSnapshot(page);
     await selectRibbonTab(page, 'view');
     await clickRibbonItem(page, translations, 'ribbon.openingView.group', 'ribbon.openingView.save');

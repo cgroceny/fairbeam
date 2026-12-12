@@ -145,6 +145,36 @@ class Checks(unittest.TestCase):
 
 
 class Build(unittest.TestCase):
+    def test_excluded_solid_matches_deletion_in_native_and_exported_mesh(self):
+        from fairbeam.design import read_design, resolve_names, resolve_parts
+
+        d = blank_design("optional-solid", "Optional solid")
+        reference = build_preview(None, {}, design=d)["bundle"]
+        spare = {"name": "spare", "material": "copper", "simulation_enabled": False,
+                 "primitives": [{"kind": "box", "start": [60, 0, 2], "stop": [65, 5, 3]}],
+                 "transforms": [{"type": "translate", "copies": 1, "step": [10, 0, 0]}]}
+        d["parts"].insert(1, spare)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "optional.design.json"
+            path.write_text(json.dumps(d))
+            reopened = read_design(path)
+            self.assertEqual(reopened["parts"][1], spare)
+            parts = resolve_parts(reopened, resolve_names(reopened, {}))
+            self.assertEqual([part["index"] for part in parts], [0, 2, 3])
+            exported = Path(tmp) / "optional.py"
+            exported.write_text(to_python(reopened), encoding="utf-8")
+            for model in (path, exported):
+                with self.subTest(model=model.name):
+                    got = build_preview(str(model), {})["bundle"]
+                    for key in ("parts", "ports", "domain"):
+                        self.assertEqual(got[key], reference[key])
+                    for axis in "xyz":
+                        self.assertEqual(got["mesh"][axis], reference["mesh"][axis])
+            reopened["parts"][1]["simulation_enabled"] = True
+            restored = build_preview(None, {}, design=reopened)["bundle"]
+            self.assertEqual(len(next(p for p in restored["parts"] if p["name"] == "spare")["primitives"]), 2)
+            self.assertGreater(restored["mesh"]["x"][-1], reference["mesh"]["x"][-1])
+
     def test_arbitrary_rotation_native_build_and_generated_python(self):
         import numpy as np
 
@@ -811,10 +841,17 @@ class Build(unittest.TestCase):
         plain = build_preview(None, {}, design=d)["bundle"]
         d["view"] = {"camera": [40.5, -60, 35.25], "target": [0, 0, 0.8]}
         check_design(d)
+        d["view"]["orthographic_height"] = 72.5
+        check_design(d)
         viewed = build_preview(None, {}, design=d)["bundle"]
         self.assertEqual(json.dumps(plain["parts"], sort_keys=True), json.dumps(viewed["parts"], sort_keys=True))
         self.assertEqual(plain["mesh"], viewed["mesh"])
         self.assertNotIn("view", to_python(d))
+        for height in (0, -1, True, None, "7", float("nan"), float("inf")):
+            d["view"]["orthographic_height"] = height
+            with self.subTest(height=height), self.assertRaises(DesignError) as cm:
+                check_design(d)
+            self.assertEqual(cm.exception.where, "view.orthographic_height")
         for bad, where in (([], "view"), ({"camera": [1, 2], "target": [0, 0, 0]}, "view.camera"),
                            ({"camera": [1, 2, 3], "target": [0, 0, "z"]}, "view.target"),
                            ({"camera": [1, 2, True], "target": [0, 0, 0]}, "view.camera"),

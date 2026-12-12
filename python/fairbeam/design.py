@@ -454,6 +454,10 @@ def _check_view(v) -> None:
         points.append(p)
     if math.dist(*points) < 1e-9:
         raise DesignError("the camera must not sit on the point it looks at", "view.camera")
+    if "orthographic_height" in v:
+        h = v["orthographic_height"]
+        if isinstance(h, bool) or not isinstance(h, (int, float)) or not (0 < h < math.inf):
+            raise DesignError("orthographic_height must be a positive finite length in mm", "view.orthographic_height")
 
 
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -575,6 +579,8 @@ def check_design(d: dict) -> None:
         if not name or is_reserved_name(name) or name in parts:
             raise DesignError(f"solid name {name!r} is empty, reserved or used twice", f"{w}.name")
         parts.add(name)
+        if "simulation_enabled" in pt and not isinstance(pt["simulation_enabled"], bool):
+            raise DesignError("simulation_enabled must be true or false", f"{w}.simulation_enabled")
         if pt.get("material") not in mats:
             raise DesignError(f"unknown material {pt.get('material')!r}", f"{w}.material")
         _check_color(pt, w)
@@ -1755,11 +1761,16 @@ def apply_cuts(base: list, cuts: list) -> list:
     return out
 
 
+def simulation_parts(d: dict):
+    """Participating solids with their source indices, so diagnostics still select the correct row."""
+    return ((i, pt) for i, pt in enumerate(d.get("parts", [])) if pt.get("simulation_enabled") is not False)
+
+
 def resolve_parts(d: dict, names: dict) -> list[dict]:
-    """Every part with its primitives in numbers, expanded by its transforms (build order)."""
+    """Participating parts with numeric primitives, expanded by their transforms (build order)."""
     materials = {m["name"]: m for m in d.get("materials", [])}
     out, total = [], 0
-    for i, pt in enumerate(d.get("parts", [])):
+    for i, pt in simulation_parts(d):
         w = f"parts[{i}]"
         mt = materials[pt["material"]]
         metal = mt["kind"] == "metal"
@@ -1838,7 +1849,7 @@ def sheet_transform_issues(d: dict, names: dict) -> list[tuple[str, str]]:
         return [c * x - s * y, s * x + c * y, z]
 
     for i, pt in enumerate(d.get("parts", [])):
-        if not isinstance(pt, dict):
+        if not isinstance(pt, dict) or pt.get("simulation_enabled") is False:
             continue
         mt = materials.get(pt.get("material"), {})
         if mt.get("kind") != "metal":
@@ -2723,7 +2734,7 @@ def thin_metal_limit(d: dict, names: dict, force: bool = False) -> float | None:
         f_max = num(d.get("simulation", {}).get("f_max", 3), "simulation.f_max") * 1e9
         density = m.get("overrides", {}) if m.get("mode") == "design" else m
         cpw = num(density.get("cells_per_wavelength", 20), "mesh.cells_per_wavelength")
-        used = {pt.get("material") for pt in d.get("parts", [])}
+        used = {pt.get("material") for _, pt in simulation_parts(d)}
         wavelength_factors = [
             static_permittivity_bound(mt, lambda v: evaluate(v, names)) if "dispersion" in mt else
             num(mt.get("eps_r", 1), f"materials.{mt['name']}.eps_r") * num(mt.get("mu_r", 1), f"materials.{mt['name']}.mu_r")
@@ -2924,7 +2935,8 @@ def build(d: dict, values: dict):
     sheets = thin_sheets(parts, thin_limit)
     flat = {(sh["part"], sh["prim"]): sh for sh in sheets}
     sim._contact_primitives = {}   # native primitive ID -> resolved design primitive
-    for i, (part, pt) in enumerate(zip(parts, d.get("parts", []))):
+    for i, part in enumerate(parts):
+        pt = d["parts"][part["index"]]
         mt = part["material"]
         label, color, opacity = pt.get("label"), pt.get("color") or mt.get("color"), display_opacity(pt, mt)
         if part["metal"]:
@@ -3487,7 +3499,7 @@ def to_python(d: dict) -> str:
     guard_names = {mt["name"] for mt in guard_materials}
     guard_parts = []
     for pt in d.get("parts", []):
-        if pt.get("material") not in guard_names:
+        if pt.get("simulation_enabled") is False or pt.get("material") not in guard_names:
             # Keep part indices stable so generated-build errors point back to the source design.
             guard_parts.append({"material": pt.get("material"), "primitives": [], "transforms": []})
             continue
@@ -3502,6 +3514,9 @@ def to_python(d: dict) -> str:
                             "transforms": pt.get("transforms", []),
                             **({"booleanHistory": history} if live else {})})
     guard_design = {"params": d.get("params", []), "materials": guard_materials, "parts": guard_parts}
+    # Generate executable Python from the participating geometry. Keep the original guard indices
+    # above so a parameter-dependent sheet error still points to the editable design.
+    d = {**d, "parts": [pt for _, pt in simulation_parts(d)]}
     indep = {p["key"] for p in d.get("params", []) if "expr" not in p}
     need: set[str] = set()
     synthesis_namespace = "_patch_seed"

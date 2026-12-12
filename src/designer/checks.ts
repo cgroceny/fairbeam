@@ -190,7 +190,10 @@ export function designChecks(d: Design): Check[] {
   const validFolder = (path: unknown) => typeof path === "string" && !!path.trim() && path.split("/").every((segment) => !!segment.trim());
   if (!Array.isArray(folders)) error("components", "component-path", "components must be a list of non-empty folder paths");
   else folders.forEach((path, i) => { if (!validFolder(path)) error(`components[${i}]`, "component-path", "component must be a non-empty folder path such as 'antenna/feed'"); });
-  d.parts.forEach((part, i) => { if (part.component !== undefined && typeof part.component !== "string") error(`parts[${i}].component`, "component-path", "component must be a folder path such as 'antenna/feed' or empty"); });
+  d.parts.forEach((part, i) => {
+    if (part.component !== undefined && typeof part.component !== "string") error(`parts[${i}].component`, "component-path", "component must be a folder path such as 'antenna/feed' or empty");
+    if (part.simulation_enabled !== undefined && typeof part.simulation_enabled !== "boolean") error(`parts[${i}].simulation_enabled`, "expr", "simulation_enabled must be true or false");
+  });
   if (out.length) return out;
 
   d.ports.forEach((port, i) => {
@@ -455,6 +458,7 @@ export function designChecks(d: Design): Check[] {
     const w = `parts[${i}]`;
     if (seen.has(pt.name)) error(`${w}.name`, "part-name-duplicate", `another solid is already called '${pt.name}'`);
     seen.add(pt.name);
+    if (pt.simulation_enabled === false) return;
     if (!pt.primitives.length) warn(w, "part-empty", "this solid has no shapes");
     const comp = pt.component;
     if (typeof comp === "string" && comp !== "" && comp.split("/").some((seg) => !seg.trim()))
@@ -550,7 +554,7 @@ export function designChecks(d: Design): Check[] {
     }
   });
   const metals = new Set((d.materials ?? []).filter((m) => m.kind === "metal").map((m) => m.name));
-  if (!(d.parts ?? []).some((p) => metals.has(p.material)) && !(d.ports ?? []).some((p) => p.type === "coaxial" && metals.has(p.conductor ?? ""))) error("parts", "no-metal", "the design has no metal solid: nothing to excite or radiate");
+  if (!(d.parts ?? []).some((p) => p.simulation_enabled !== false && metals.has(p.material)) && !(d.ports ?? []).some((p) => p.type === "coaxial" && metals.has(p.conductor ?? ""))) error("parts", "no-metal", "the design has no metal solid: nothing to excite or radiate");
 
   // ---- simulation, mesh, far field
   const s = d.simulation ?? ({} as Design["simulation"]);
@@ -610,7 +614,7 @@ export function designChecks(d: Design): Check[] {
     const number = (v: Expr) => { try { return evaluate(v, names); } catch { return NaN; } };
     // Coordinate bounds are conservative; the server checks the resolved geometry after transforms.
     // A transformed part is left to the server: its drawn coordinates are not where it is built.
-    for (const part of d.parts ?? []) if (!part.transforms?.length) for (const pr of part.primitives ?? []) {
+    for (const part of d.parts ?? []) if (part.simulation_enabled !== false && !part.transforms?.length) for (const pr of part.primitives ?? []) {
       if ("start" in pr && "stop" in pr) { include(pr.start.map(number)); include(pr.stop.map(number)); }
       else if (pr.kind === "polygon" || pr.kind === "linpoly") {
         const k = AXES.indexOf(pr.normal), u = (k + 1) % 3, v = (k + 2) % 3;

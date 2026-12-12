@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { viewportHeight, type ViewportCamera } from "./cameraProjection.ts";
 import type { LumpedElement, Vec3 } from "../types";
 
 /**
@@ -326,11 +327,11 @@ export function lumpedObject(start: Vec3, stop: Vec3, color: string, minT: numbe
 }
 
 /** Rescale every glyph under `root` for the current camera; call once per frame before rendering. */
-export function updatePortGlyphs(root: THREE.Object3D, camera: THREE.PerspectiveCamera, viewportHeightPx: number) {
-  const k = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, viewportHeightPx);
+export function updatePortGlyphs(root: THREE.Object3D, camera: ViewportCamera, viewportHeightPx: number) {
   for (const child of root.children) {
     const data = child.userData as Partial<PortGlyphData>;
     if (typeof data.update !== "function" || !data.labelAnchor) continue;
-    data.update(Math.max(camera.position.distanceTo(data.labelAnchor), 1e-6) * k);
+    const distance = Math.max(camera.position.distanceTo(data.labelAnchor), 1e-6);
+    data.update(viewportHeight(camera, distance) / Math.max(1, viewportHeightPx));
   }
 }

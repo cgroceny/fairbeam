@@ -55,6 +55,10 @@ child exit status). Command lines, file paths, environment variables and URLs ar
 retained; snapshot errors are isolated so the original launch error is rethrown unchanged,
 and normal browser shutdown after a successful launch performs no snapshot.
 
+Windows CI uses its configured `FAIRBEAM_PYTHON` to read the process tree through the
+Windows Tool Help API. Standalone diagnostics without a configured Python use PowerShell.
+Both paths make one attempt within the same time limit.
+
 The full web job uses `node scripts/check-ci-web.mjs` for the existing designer, CST-compatible VBA macro, export and
 state-lifecycle groups. It expands the package scripts and executes each identical Node command
 once, preserving different arguments/flags and failing immediately on an error. The current

@@ -34,6 +34,15 @@ class PolygonClip(unittest.TestCase):
         self.assertAlmostEqual(sum(ring_area(r) for r in rings), 91, places=12)
         self.assertTrue(all(ring_area(r) > 0 for r in rings))
 
+    def test_fragmented_sheet_preserves_holes_and_point_contacts(self):
+        holes = [[[x - 1, 2], [x, 1], [x + 1, 2], [x, 3]] for x in range(2, 400, 4)]
+        tips = [[[400, 2], [401, 1], [401, 3]], [[401, 1], [402, 0], [402, 1]]]
+        rings = clip_polygons([sq(0, 0, 400, 4), *tips], holes, "subtract")
+        self.assertEqual(len(rings), 301 + len(tips))  # 101 connectors plus two bands per hole
+        self.assertEqual(sum(ring_area(r) for r in rings), 1401.5)
+        self.assertTrue(all(ring_area(r) > 0 and len(set(map(tuple, r))) == len(r) for r in rings))
+        self.assertFalse(clip_polygons(rings, holes, "intersect"))
+
     def test_notch_and_shared_edges(self):
         notch = clip_polygons([[[0, 0], [10, 0], [5, 8]]], [sq(4, -1, 6, 2)], "subtract")
         self.assertEqual(len(notch), 1)

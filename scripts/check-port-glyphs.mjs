@@ -36,6 +36,16 @@ assert.ok(near.z >= 1 - 1e-6, "never smaller than the real gap");
 // no geometry rebuilds: the same shared geometry objects before and after
 assert.deepEqual(new Set(meshes(port).map((m) => m.geometry)), geoms, "geometries reused, only scales change");
 
+const parallel = new THREE.OrthographicCamera(-200, 200, 200, -200);
+updatePortGlyphs(root, parallel, 600);
+const parallelSize = size(port);
+parallel.position.set(3000, -3000, 2000);
+updatePortGlyphs(root, parallel, 600);
+assert.ok(parallelSize.distanceTo(size(port)) < 1e-9, "orthographic glyph size is independent of distance");
+parallel.zoom = 2;
+updatePortGlyphs(root, parallel, 600);
+assert.ok(size(port).z < parallelSize.z, "orthographic glyphs adapt to zoom");
+
 // a zero-width wire feed has no area block; a strip feed does (when wider than ~2 px)
 const wire = portObject([0, 0, -0.5], [0, 0, 0.5], "#d4462f", 0.05, "z");
 updatePortGlyphs(Object.assign(new THREE.Group(), { children: [wire] }), camera, 600);

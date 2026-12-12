@@ -364,7 +364,7 @@ export async function restoreRecovery(saved: Backup): Promise<boolean> {
   return defaultDesignerIO.restoreRecoveredDraft(saved.design);
 }
 /** Save a camera pose as the design's opening view (one undo step), or clear it with null. */
-export function setDesignView(pose: { camera: [number, number, number]; target: [number, number, number] } | null) {
+export function setDesignView(pose: NonNullable<Design["view"]> | null) {
   if (!pose && !draft.view) return;
   edit((d) => { if (pose) d.view = pose; else delete d.view; }, "view", t(pose ? "history.saveView" : "history.clearView"));
 }

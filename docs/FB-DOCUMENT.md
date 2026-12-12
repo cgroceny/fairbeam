@@ -6,7 +6,7 @@ The desktop app saves an editable design as a portable `.fb` project, with saved
 
 Choose **Save** to select a location for a new `<name>.fb`. The first save makes a separate editable workspace copy; the original JSON design stays independent. Later saves update the selected project. Canceling the picker keeps the draft and does not create a project file.
 
-Use **Open project…** or File › Open to open it again. **Save as…** makes a new project identity and a separate workspace copy. Choose a new filename: overwriting an existing project through Save As is refused, even if the operating system's picker offers an overwrite prompt. If a project changed outside Fairbeam, reopen it or save a separate copy instead of overwriting the other changes.
+Use **Open project…** or File › Open to reopen an existing project. **Save** updates that file. If you select the same path in **Save as…**, Fairbeam also updates it after checking its identity and last saved revision. To create an independent project with its own results folder, choose a new filename. Other existing projects are protected. If another program changed the open project, use a new filename to keep your draft or reopen the file to load those external changes.
 
 The project file details in the tree show the location. Start also identifies portable workspace copies by their project path. Opening the same project reuses its identity rather than making another import.
 
@@ -35,7 +35,7 @@ The browser can import a project's embedded design, but cannot read the adjacent
 ## Known limitations
 
 - Some Windows installations do not initially offer Fairbeam in **Open with**. Follow the [Windows opening steps](WINDOWS.md#known-limitations), or open the project from inside Fairbeam.
-- Save As currently requires a new destination filename. Recover archived files manually; there is no in-app Restore interface for the archive.
+- Save As requires a new destination filename for an independent copy. Recover archived files manually; there is no in-app Restore interface for the archive.
 - Filesystems differ in atomic-create and metadata support. A refused save leaves the original intact; on an unsupported removable/network volume, save a new copy on a supported local volume and copy the project and results together. This is not a promise of support for every volume.
 - Saving a project is not a backup against device failure. Keep independent copies of important work. Storage checks protect ordinary files; full security metadata and power-loss durability are outside the guarantee.
 

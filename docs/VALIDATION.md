@@ -25,11 +25,14 @@ them. Fairbeam is provided without warranties, with liability limited as describ
 | Patch efficiency (tan δ = 0.001) | 0.95-0.965, consistent with 1 − Q/Q_d ≈ 0.953 |
 | Half-space mirror correction | radiation efficiency 0.985-0.995 on the Sierpinski model; without the correction it would read ~1.99 |
 | 50 Ω microstrip line (two-port) | Z0 48.3 Ω at the default mesh, converging to ≈ 49.3 Ω (Hammerstad: 50.0 Ω); ε_eff 2.75 vs 2.68 (+2.7 %); \|S11\| ≤ −22 dB to 6 GHz; dielectric loss matches the constant-conductivity model |
+| TEM coaxial line and quarter-wave transformer | At 2 GHz, the PEC coaxial fixture's largest target errors were 0.09464% and 0.26651% for the lossless and lossy dielectric cases. The 1 GHz transformer’s largest complex S target error across three meshes was 0.00193741. Both comparisons passed separate enclosure checks. [Chapter 2 record](benchmarks/pozar-chapter-02.md). |
 | Wilkinson divider, 2.4 GHz | S21 = S31 = −3.09 dB, S11 −24 dB, S23 −22 dB with the textbook 100 Ω resistor, but S22 = S33 only −18.4 dB. With a 70 Ω resistor all reflections and the isolation are below −25 dB. Resistor fixtures agree within 0.1% in the tested range (simulated directly at the element); the cause is not yet known (see section 8) |
 | openEMS lumped resistor | within 0.1% in the real part from 0.5 to 6 GHz, simulated at the element for tested values, meshes and caps ([openems-lumped-resistor.md](openems-lumped-resistor.md)) |
 | Array superposition | a single driven element through `fairbeam.array.combine` reproduces openEMS' realized gain (6.019 dBi) and pattern Dmax exactly; 2×1 patch coupling S21 −17.3 dB |
 | Automatic mesh | dipole −0.07 % and patch −0.10 % from the converged hand-meshed resonances, with similar or fewer cells ([MESHING.md](MESHING.md)) |
 | Branch-line coupler, 2.4 GHz | S21 −3.21 / S31 −2.99 dB, 90.0°, S11 −34 dB, S41 −35 dB at 2.4 GHz (branches trimmed 3.5 %; textbook lengths center 3.8 % high) |
+| Fixed-support capacitive TEM cell | At 2.4–3.2 GHz, three meshes passed the circuit and point-to-three-column checks. The largest complex S target error was 0.0000322161 and the largest successive mesh difference was 0.0000427963. [Chapter 8 record](benchmarks/pozar-chapter-08.md). |
+| Fourth-order capacitor-coupled TEM bandpass | Four meshes and six independent controls passed the effective circuit comparison. The refined coarse mesh reduced the complex S error from 0.02602338 to 0.01128329. The finest mesh gave 25.61325 dB attenuation at 2.2 GHz against 25.59567 dB in the reference. [Chapter 8 record](benchmarks/pozar-chapter-08.md). |
 | Stepped-impedance low-pass | Chebyshev passband (0.42 dB ripple) reproduced; −3 dB cutoff 2.36 GHz vs 2.49 GHz ideal-line and 2.65 GHz lumped prototype (step discontinuities and βl up to 1 rad) |
 | Waveguide port (WR-90 through guide) | \|S11\| < −40 dB, \|S21\| = 0 ± 0.004 dB, β within 0.2 % of theory over 8-12 GHz |
 | Focused WR-90 transmission comparison | On 30/40/50 cells/λ meshes, complex S21 and its 10 GHz phase meet the declared target and both mesh-step tolerances; finest max \|ΔS21\| 0.00632 over 8.2-11.8 GHz and phase error −0.137°. Scope and reproduction are in section 18. |
@@ -1125,16 +1128,18 @@ The record contains our model parameters, equations and numerical results, and a
 ## 19. Chapter 3 comparison scopes
 
 The [Chapter 3 record](benchmarks/pozar-chapter-03.md) collects matching, mesh-qualified
-quantities for Examples 3.1–3.7, with reproduction commands and explicit model limits.
+quantities for Examples 3.1–3.8, with reproduction commands and explicit model limits.
 Example 3.1 uses a fresh source-completed 20/30/40 study with exact -80 dB stops;
 the historical prematurely stopped columns remain excluded. Other retained cohorts
 and migration controls keep their original provenance. The record states finite
 mesh-change limits and nonmonotonicity explicitly; qualification applies only to
 each listed quantity and geometry, not an asymptotic order.
 
-It excludes conductor-loss discrepancies, the unqualified microstrip impedance/loss
-results, the incomplete 3.8 mesh sequence and the separate group-velocity limitation
-noted above. No gallery model or generated bundle is changed.
+The microstrip scopes include paired dielectric attenuation for 3.7 and sampled
+phase from 5 to 20 GHz for 3.8 on a fixed longitudinal grid using Fairbeam's managed
+CUDA runtime. The record describes the open conductor-loss and static-impedance
+comparisons, the variable-axis 3.8 mesh sequence, and the separate group-velocity
+measurement.
 
 ## 20. Chapter 4 comparison scopes
 
@@ -1163,13 +1168,14 @@ no new FDTD. No gallery model or generated bundle is changed.
 ## 21. Chapter 5 comparison scopes
 
 The [Chapter 5 record](benchmarks/pozar-chapter-05.md) collects the sampled ideal TEM
-scopes that meet the declared target, successive mesh and independent-boundary limits
-for Examples 5.3 and 5.5–5.8. Tapers also meet two profile-refinement limits.
-It links each independent fixture PR and its reproduction commands.
+scopes for Examples 5.3 and 5.5–5.8 and the 50 Ω straight microstrip calibration for
+Example 5.2. Each scope meets its target, successive mesh and independent boundary limits.
+The planar line also meets the separate time step control. Tapers meet two profile
+refinement limits. The record includes reproduction commands.
 
-Examples 5.1, 5.2 and 5.4 remain excluded because their stopping or numerical gates
-fail. Strict Chebyshev/Klopfenstein ripple compliance, practical PCB layouts and
-arbitrary Designer measurements are outside the accepted scopes.
+The lumped match in 5.1, the loaded shunt-stub match in 5.2 and the double-stub match in
+5.4 have open stopping or numerical gates. Strict Chebyshev/Klopfenstein ripple compliance,
+practical PCB layouts and arbitrary Designer measurements are outside the accepted scopes.
 
 ## 22. Chapter 6 comparison scopes
 
@@ -1181,8 +1187,22 @@ declared mapped TEM circuit dual (6.6), including an independent stricter-time
 control. Both successive mesh comparisons and each declared independent control
 pass their frozen limits; no asymptotic convergence order is claimed.
 
-Open microstrip and dielectric-resonator Q, bulk-copper loss, practical coupling
-gaps and unmeasured external/radiation-Q partitions remain excluded. Examples
+The rectangular conducting-sheet comparison also records TE101 and TE102
+frequency and unloaded Q on three meshes with separate doubled-backing checks.
+The separate 5 GHz copper half-space checks the bulk surface impedance used by
+the wall-loss reference.
+The cylindrical TE011 comparison adds a combined dielectric and conducting-sheet
+loss result with separate backing and azimuth controls.
+
+The boxed and paired open microstrip dielectric Q values for 6.2 agree with the
+distributed references at their measured frequencies. The original 5 GHz
+frequency targets remain open. A separately dimensioned open strip meets its
+5 GHz target and the mesh and enclosure limits.
+The 6.4 conductor-only sheet frequency and Q pass in the common observation
+interval. The longer azimuth record exceeds the individual-terminal fit limit.
+
+Open dielectric-resonator Q, bulk-copper cavity decay, practical coupling gaps and
+unmeasured external/radiation-Q partitions remain excluded. Examples
 6.7/6.8 are calculation-only. The record links the fixture PRs and reproduction
 commands; no gallery model, generated bundle or textbook content is added.
 
@@ -1235,3 +1255,11 @@ The record includes [public reduced samples, manifests and an offline replay](be
 for all 13 table rows and six mesh/control plus seven two-surface comparisons.
 This checks the published arithmetic and reported admission metadata; it does
 not independently replay the original raw fields retained by the contributor.
+
+## 25. Chapter 1 field comparisons
+
+The [Chapter 1 record](benchmarks/pozar-chapter-01.md) collects the vacuum
+current sheet, the normal-incidence copper interface, and the 45-degree
+TE/TM dielectric interface. Each scope includes three meshes, a separate
+enclosure or depth control, and native energy stops after source completion.
+The record links the fixtures and their reproduction commands.

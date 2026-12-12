@@ -52,14 +52,18 @@ def graded(span, first, maximum):
     return np.asarray(points)
 
 
-def build(n, air=AIR):
+def build(n, air=AIR, *, axial_mesh=None):
     if isinstance(n, bool) or n not in MESHES or air not in (5., 10.):
         raise ValueError('supported dispersion mesh and air margin required')
+    if axial_mesh is None:
+        axial_mesh = n
+    elif not isinstance(axial_mesh, (int, np.integer)) or axial_mesh not in MESHES:
+        raise ValueError('supported longitudinal dispersion mesh required')
     # Independent substrate light-line bound avoids aliasing of d=2 mm triplets.
     phase = 2*np.pi*FREQUENCIES/C0*np.sqrt(ER)*.002
     if np.any(phase >= np.pi) or np.any(abs(np.sin(reference()['beta']*.002)) < .05):
         raise ValueError('frequency protocol is ambiguous for 2 mm phase triplets')
-    dx, delta, maximum = 2/n, H/(6*n), 8*H/n
+    dx, delta, maximum = 2/axial_mesh, H/(6*n), 8*H/n
     x = dx*np.arange(int(-4/dx), int((LENGTH+16)/dx)+1)
     edge = W/2
     inner = edge-delta/3
@@ -113,10 +117,10 @@ def identities():
                                   simulation_sha256=simulation.__file__).items()}
 
 
-def acquire(out, n, air=AIR):
+def acquire(out, n, air=AIR, *, axial_mesh=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
-    sim, centres = build(n, air)
+    sim, centres = build(n, air, axial_mesh=axial_mesh)
     sim.run(str(out/'raw'), threads=4, exact=True, echo=True)
     voltage = np.asarray(UI_data([f'phase{p}' for p in range(6)],
                          str(out/'raw'), FREQUENCIES).ui_f_val)
@@ -129,7 +133,8 @@ def acquire(out, n, air=AIR):
         except PackageNotFoundError:
             versions[package] = 'unavailable'
     np.savez_compressed(out/'data.npz', f=FREQUENCIES, centres=centres, v=voltage, gamma=gamma)
-    meta = dict(resolution=n, length_mm=LENGTH, kind='pec', excited_port=1, air_mm=air,
+    meta = dict(resolution=n, axial_resolution=int(n if axial_mesh is None else axial_mesh),
+        length_mm=LENGTH, kind='pec', excited_port=1, air_mm=air,
         width_mm=W, substrate_mm=H, eps_r=ER, geometry_thickness_mm=0.,
         loss_tangent_at_f0=0., loss_reference_hz=F0, frequency_hz=FREQUENCIES.tolist(),
         cells=int(np.prod([len(sim.mesh.GetLines(a))-1 for a in 'xyz'])),

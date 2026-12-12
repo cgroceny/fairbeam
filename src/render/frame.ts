@@ -24,8 +24,8 @@ export interface ViewState {
   target: [number, number, number];
   up: [number, number, number];
   fov: number;
-  /** the viewport's own projection is always perspective today, kept for completeness */
   projection?: RenderProjection;
+  halfHeight?: number;
 }
 
 export const FRAME_MARGIN = 1.08;
@@ -115,7 +115,7 @@ export function frameFromView(view: ViewState, box: THREE.Box3, projection: Rend
   const reach = target.distanceTo(box.getCenter(new THREE.Vector3())) + radius;
   return {
     position, target, up: new THREE.Vector3(...view.up), projection, fov: view.fov,
-    halfHeight: distance * Math.tan(THREE.MathUtils.degToRad(view.fov) / 2),
+    halfHeight: view.halfHeight ?? distance * Math.tan(THREE.MathUtils.degToRad(view.fov) / 2),
     near: Math.max(distance - reach * 1.2, distance * 0.01),
     far: distance + reach * 4,
   };

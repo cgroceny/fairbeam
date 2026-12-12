@@ -26,12 +26,14 @@ WIDTH_MM=ETA0*HEIGHT_MM/Z0
 FREQUENCIES=np.linspace(1.5e9,2.5e9,401)
 MESHES,ORDERS,KINDS,LOSSES=(0,1,2,3),(3,4),('through','element','filter'),('pec',)
 STUDY_CONTROLS=('time','dt','boundary','plane','source','yspan')
-DIAGNOSTIC_CONTROLS=('unmapped',)
+AXIAL_N0_CONTROL='axial-n0'
+DIAGNOSTIC_CONTROLS=('unmapped',AXIAL_N0_CONTROL)
 CONTROLS=('ordinary',*STUDY_CONTROLS,*DIAGNOSTIC_CONTROLS)
 # Probe tails are admitted separately from global energy. A -80 dB global
 # stop left a -63 dB local tail in the initial coarse filter; do not relax
 # the tail gate or change circuit values to admit that capture.
 CAP_S,END_DB,THREADS,OVERSAMPLING=120e-9,-100.,1,4
+AXIAL_N0_FILTER_CAP_S=230e-9
 MARKER='FAIRBEAM-CAP-COUPLED-BANDPASS-PROPAGATION-BEGIN'
 LIMITS=dict(s_abs=.02,phase_deg=2.,mesh_s_abs=.005,mesh_phase_deg=.5,
     control_s_abs=.0025,control_phase_deg=.2,contour_s_abs=.0025,
@@ -124,12 +126,16 @@ def _balanced(anchors,maximum):
 def mesh_lines(n,control='ordinary',order=3):
     _integer(n,MESHES,'mesh')
     if control not in CONTROLS:raise ValueError('declared control required')
+    refine_axis=control==AXIAL_N0_CONTROL
+    if refine_axis and (n,order)!=(0,4):
+        raise ValueError('axial-n0 requires order 4 and mesh 0')
     d=synthesis(order);end=d['junctions_mm'][-1]
     maximum=1.8/(1+.5*n);dx=.8/(1+.25*n)
     extension=70. if control=='boundary' else 55.
     anchors=[-extension,end+extension,-40.,-30.,end+30.,end+40.,*d['junctions_mm']]
     for centre in (-18.,-12.,end+12.,end+18.):anchors.extend((centre-dx,centre,centre+dx))
-    x=_balanced(anchors,maximum)
+    # Use the n1 maximum in the interior while keeping the n0 PML pitch.
+    x=_balanced(anchors,1.2 if refine_axis else maximum)
     x=np.r_[x[0]-maximum*np.arange(8,0,-1),x,x[-1]+maximum*np.arange(1,9)]
     ny=(4+2*n)*(2 if control=='yspan' else 1);nz=2+n
     y=np.linspace(0.,WIDTH_MM,ny+1)
@@ -162,9 +168,13 @@ def build(n,port,kind='filter',loss='pec',control='ordinary',cap_s=None,order=3)
     x,y,z=mesh_lines(n,control,order);grid=[len(a) for a in (x,y,z)];cells=int(np.prod(grid))
     if cells>5000000:raise ValueError('allocation exceeds five million cells')
     dt=(.375 if control=='dt' else .5)/(C0*np.sqrt(sum(1/(np.diff(a).min()*1e-3)**2 for a in (x,y,z))))
-    cap=CAP_S*(1.5 if control=='time' else 1.) if cap_s is None else float(cap_s)
+    refined_filter=control==AXIAL_N0_CONTROL and kind=='filter'
+    default_cap=CAP_S*(1.5 if control=='time' else 1.)
+    if refined_filter:
+        default_cap=AXIAL_N0_FILTER_CAP_S
+    cap=default_cap if cap_s is None else float(cap_s)
     if not np.isfinite(cap) or cap<=0:raise ValueError('positive finite window required')
-    steps=math.ceil(cap/dt);end_db=END_DB-(10 if control=='time' else 0)
+    steps=math.ceil(cap/dt);end_db=END_DB-(10 if control=='time' or refined_filter else 0)
     sim=TemBandpassSimulation(FREQUENCIES[0],FREQUENCIES[-1],excitation='dgauss',
         boundaries=['PML_8','PML_8','PMC','PMC','PEC','PEC'],end_criteria_db=end_db,max_timesteps=steps)
     for axis,lines in zip('xyz',(x,y,z)):sim.mesh.AddLine(axis,lines)

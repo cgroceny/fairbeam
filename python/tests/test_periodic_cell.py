@@ -74,6 +74,13 @@ class PeriodicAdmissionTests(unittest.TestCase):
         self.assertEqual(s["settings"]["boxes"][0]["stop"][2], 4)
         self.assertEqual(s["source_design"], d)
         self.assertIn("replace", s["design_reuse"])
+        d["materials"].append({"name": "lossy", "kind": "dielectric", "eps_r": 5, "tan_d": .02})
+        d["parts"].insert(0, {"name": "inactive sphere", "material": "lossy", "simulation_enabled": False,
+                              "primitives": [{"kind": "sphere", "center": [20, 0, 0], "radius": 10}]})
+        with_sphere = pc.validate_spec({"params": {"height": 4}}, d)
+        self.assertEqual(with_sphere["settings"]["boxes"], s["settings"]["boxes"])
+        self.assertEqual(with_sphere["layout"], s["layout"])
+        self.assertEqual(with_sphere["source_design"], d)
 
     def test_design_does_not_drop_physics(self):
         for key in ("ports", "resistors", "lumped_elements", "excitations"):

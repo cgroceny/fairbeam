@@ -152,14 +152,25 @@ async function assertTransformDockLeavesViewportUsable(s) {
   assert.ok(bounds && bounds.width > 100 && bounds.height > 100, 'the visible canvas can receive pointer input');
   await s.sleep(300);
   const beforeOrbit = await s.page.evaluate(() => window.__fairbeam.camera.position.toArray());
-  await s.page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  const fields = () => s.page.$$eval('.tf-panel input[type=text]', inputs => inputs.map(input => input.value));
+  const beforeFields = await fields();
+  // The scale gizmo sits over the mesh near the center. A real left drag there edits
+  // the scale; verify navigation on empty canvas, away from the axes and the HUD.
+  const start = { x: bounds.x + bounds.width * 0.2, y: bounds.y + bounds.height * 0.65 };
+  await s.page.mouse.move(start.x, start.y);
+  assert.equal(await s.page.evaluate(({ x, y }) => {
+    const { renderer, scene } = window.__fairbeam;
+    const handles = scene.getObjectByName('transform-handles');
+    return document.elementFromPoint(x, y) === renderer.domElement && handles?.controls.mode === 'scale' && handles.controls.axis === null;
+  }, start), true, 'the orbit gesture starts on canvas clear of the active scale handles');
   await s.page.mouse.down();
-  await s.page.mouse.move(bounds.x + bounds.width / 2 + 54, bounds.y + bounds.height / 2 + 31, { steps: 5 });
+  await s.page.mouse.move(start.x + 54, start.y + 31, { steps: 5 });
   await s.page.mouse.up();
   await s.sleep(300);
   const afterOrbit = await s.page.evaluate(() => window.__fairbeam.camera.position.toArray());
   assert.ok(afterOrbit.some((value, i) => Math.abs(value - beforeOrbit[i]) > 1e-5),
     'dragging the viewport orbits the camera while Transform stays open');
+  assert.deepEqual(await fields(), beforeFields, 'orbiting on empty canvas leaves all transform values untouched');
   assert.equal(await s.page.$eval(TRANSFORM_PANEL, (el) => el.isConnected), true,
     'orbiting the viewport does not close or cover the transform panel');
 }

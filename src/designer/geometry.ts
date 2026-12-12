@@ -655,6 +655,7 @@ export function quickBundle(d: Design, names: Record<string, number>, previous: 
     const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
     const grow = (b: [V3, V3]) => { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], b[0][k]); hi[k] = Math.max(hi[k], b[1][k]); } };
     for (const part of d.parts) {
+      if (part.simulation_enabled === false) continue;
       const mt = mats.get(part.material);
       if (!mt) return null;
       const metal = mt.kind === "metal";

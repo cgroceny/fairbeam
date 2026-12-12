@@ -592,6 +592,17 @@ class EndToEnd(unittest.TestCase):
         b = build_preview(None, {}, design=d)["bundle"]
         self.assertEqual([p["name"] for p in b["parts"]], ["substrate", "top_copper", "bottom_copper", "vias"])
 
+    def test_shipped_patch_clearance_does_not_force_a_trace_width_across_its_seam(self):
+        artwork = HERE.parents[1] / "examples/fab/patch-antenna"
+        paths = sorted(p for p in artwork.iterdir() if p.suffix in (".gbr", ".drl"))
+        imported = import_pcb([(p.name, p.read_bytes()) for p in paths])
+        self.assertEqual(imported["report"]["counts"]["hole"], 1)
+        self.assertEqual(imported["report"]["counts"]["via"], 1)
+        mesh = build_preview(None, {}, design=imported["design"])["bundle"]["mesh"]["auto"]
+        self.assertEqual(mesh["internal_polygon_seams"], {"x": 1, "y": 0, "z": 0})
+        self.assertLess(mesh["total_cells"], 1_200_000)  # the 0.078 mm seam previously forced 1.77 million
+        self.assertGreater(mesh["min_cell"], 0.04)
+
     def test_hole_geometry_builds(self):
         b = build_preview(None, {}, design=load("hole.dxf")["design"])["bundle"]
         self.assertEqual([p["name"] for p in b["parts"]], ["substrate", "top_copper", "top_copper_islands"])
@@ -911,6 +922,23 @@ class FabRoundTrip(unittest.TestCase):
         self.assertEqual(len(part(res["design"], "bottom_copper")["booleanHistory"]["A"]["primitives"]), 1, "one ground plane, not a second polygon")
         self.assertFalse(notes(res, "warning", "units"), "the export states its unit ($INSUNITS 4)")
         self.assert_ground_with_antipad(res)
+
+    def test_many_antipads_do_not_refine_every_boolean_strip(self):
+        # A 300 mm board with 20 circular clear flashes exceeds the pairwise join limit.
+        flashes = b"\n".join(f"X{i * 5500000}Y{i * 4500000}D03*".encode() for i in range(-19, 20, 2))
+        files = []
+        for name, data in fab_files("*.gbr"):
+            if "F_Cu" not in name:
+                data = data.replace(b"30000000", b"150000000")
+            files.append((name, data.replace(b"X-6000000Y0D03*", flashes)))
+        res = import_pcb(files)
+        design = res["design"]
+        ground = part(design, "bottom_copper")
+        holes = ground["booleanHistory"]["B"]["primitives"]
+        self.assertEqual(len(holes), 20)
+        self.assertAlmostEqual(prim_area(ground["primitives"]), 300**2 - prim_area(holes), places=6)
+        mesh = build_preview(None, {}, design=design)["bundle"]["mesh"]["auto"]
+        self.assertLess(mesh["total_cells"], 50_000_000)  # separate strips used to give 304,481,500
 
     def test_gerber_and_drill(self):
         res = import_pcb(fab_files("*.gbr", "*.drl"))
