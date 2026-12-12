@@ -55,18 +55,23 @@ def audit_header(text,meta):
                 excitation_timesteps=int(pulse[1]))
 
 
-def acquire_serial(out,n,rate=10.,**options):
+def acquire_serial(out,n,rate=10.,*,max_wall_seconds=1800.,**options):
     out=Path(out).resolve()
     if out.exists():
         raise ValueError("fresh output directory required")
+    if (isinstance(max_wall_seconds,bool) or not isinstance(max_wall_seconds,(int,float))
+            or not np.isfinite(max_wall_seconds) or max_wall_seconds<=0):
+        raise ValueError("positive finite per-port wall limit required")
+    deadline=max_wall_seconds
     _,meta=f.build(n,1,**options)
     estimate=forecast(meta,rate)
-    if estimate>1800:
-        raise ValueError(f"forecast {estimate/60:.2f} min per port exceeds 30; defer before launch")
+    if estimate>deadline:
+        raise ValueError(f"forecast {estimate/60:.2f} min per port exceeds {deadline/60:g}. Defer before launch.")
     out.mkdir(parents=True)
     source,runtime=f.identity(),f.runtime_identity()
     progress=dict(status="prepared",options=options,n=n,source_sha256=source,runtime=runtime,
-        limits=f.LIMITS,estimated_seconds_per_port=estimate,rate_assumption_mcps=rate,ports=[])
+        limits=f.LIMITS,estimated_seconds_per_port=estimate,rate_assumption_mcps=rate,
+        source_deadline_seconds=deadline,ports=[])
     f.save(out/"progress.json",progress)
     for port in range(1,5 if meta["kind"]=="hybrid" else 3):
         if source!=f.identity() or runtime!=f.runtime_identity():
@@ -76,7 +81,7 @@ def acquire_serial(out,n,rate=10.,**options):
                  "--mesh",str(n),"--port",str(port),"--out",str(destination)]
         for name,flag in (("kind","--kind"),("line_mm","--line-mm"),("feed","--feed-mm"),
                           ("padding","--padding-mm"),("end_db","--end-db"),("cap_s","--cap-ns"),
-                          ("dt_factor","--dt-factor")):
+                          ("dt_factor","--dt-factor"),("arm_design","--arm-design")):
             if name in options:
                 value=options[name]*1e9 if name=="cap_s" else options[name]
                 command += [flag,str(value)]
@@ -89,7 +94,7 @@ def acquire_serial(out,n,rate=10.,**options):
             progress.update(status="running",active_port=port,active_launcher_pid=proc.pid)
             f.save(out/"progress.json",progress)
             try:
-                code=wait_owned(proc,seconds=1800.)
+                code=wait_owned(proc,seconds=deadline)
             except BaseException as error:
                 failure=repr(error)
                 raise
@@ -100,7 +105,7 @@ def acquire_serial(out,n,rate=10.,**options):
                 release_group(proc)
                 f.save(out/f"port{port}.worker.json",dict(command=command,pid=proc.pid,exit_code=code,
                     failure=failure,wall_seconds=time.time()-wall,monotonic_seconds=time.monotonic()-start,
-                    deadline_seconds=1800.,estimated_seconds=estimate))
+                    deadline_seconds=deadline,estimated_seconds=estimate))
                 if failure or code:
                     progress.update(status="failed",reason=failure or f"worker exit {code}",qualified=False,active_launcher_pid=None)
                     f.save(out/"progress.json",progress)
@@ -152,6 +157,41 @@ class BranchlineControls(unittest.TestCase):
                     self.assertAlmostEqual(p["stop"][1]-p["start"][1],original["w50_mm"],places=13)
                     for z in (p["start"][2],p["stop"][2]):
                         self.assertIn(z,meta["mesh_mm"]["z"])
+
+    def test_corner_estimate_preserves_widths_material_and_the_nominal_baseline(self):
+        for n,cells,step in ((4,513475,3.1637397442968413e-13),
+                             (6,893103,2.422866762794692e-13),
+                             (8,1310031,1.5252177952531722e-13)):
+            with self.subTest(mesh=n):
+                _,nominal=f.build(n,1)
+                _,candidate=f.build(n,1,arm_design=f.CORNER_ESTIMATE)
+                original=nominal["geometry"]
+                geometry=candidate["geometry"]
+                self.assertEqual(original,f.geometry())
+                self.assertNotIn("arm_design",nominal)
+                self.assertEqual(candidate["arm_design"],f.CORNER_ESTIMATE)
+                self.assertEqual((geometry["horizontal_mm"],geometry["vertical_mm"]),f.CORNER_LENGTHS_MM)
+                self.assertAlmostEqual(geometry["y_board_half_mm"]-original["y_board_half_mm"],
+                                       (geometry["vertical_mm"]-original["vertical_mm"])/2)
+                self.assertEqual({key for key in geometry if geometry[key]!=original[key]},
+                                 {"horizontal_mm","vertical_mm","y_board_half_mm"})
+                self.assertEqual(candidate["mesh_mm"]["z"],nominal["mesh_mm"]["z"])
+                self.assertEqual(candidate["native_cells"],cells)
+                self.assertAlmostEqual(candidate["declared_dt_s"],step,delta=1e-27)
+                self.assertLessEqual(candidate["declared_dt_s"],nominal["declared_dt_s"])
+
+        _,ordinary=f.build(6,1,arm_design=f.CORNER_ESTIMATE)
+        for length in f.LINE_LENGTHS:
+            _,line=f.build(6,1,kind="line",line_mm=length,arm_design=f.CORNER_ESTIMATE)
+            self.assertEqual(line["declared_dt_s"],ordinary["declared_dt_s"])
+
+    def test_corner_study_refuses_nominal_columns(self):
+        settings=dict(n=4,kind="hybrid",feed_mm=f.FEED,padding_mm=f.PAD,
+                      end_db=f.END_DB,cap_s=f.CAP_S,dt_factor=f.DT_FACTOR)
+        with patch.object(f,"matrix",return_value=(f.reference(),settings)) as read:
+            with self.assertRaisesRegex(ValueError,"incorrect arm design for n4"):
+                f.study("unread-output",arm_design=f.CORNER_ESTIMATE)
+        self.assertEqual(read.call_count,1)
 
     def test_thirds_brackets_cover_actual_metal_edges_without_sliver_cells(self):
         for n in f.MESHES:
@@ -326,7 +366,8 @@ class BranchlineControls(unittest.TestCase):
     def test_invalid_controls_and_over_budget_are_refused_before_launch(self):
         for n,p,options in ((True,1,{}),(7,1,{}),(4,True,{}),(4,5,{}),(4,1,dict(kind="other")),
                 (4,1,dict(line_mm=21.)),(4,1,dict(feed=14.)),(4,1,dict(cap_s=1e-9)),
-                (4,1,dict(dt_factor=True)),(4,1,dict(dt_factor=1.1))):
+                (4,1,dict(dt_factor=True)),(4,1,dict(dt_factor=1.1)),
+                (4,1,dict(arm_design="unknown")),(3,1,dict(arm_design=f.CORNER_ESTIMATE))):
             with self.assertRaises(ValueError):
                 f.build(n,p,**options)
         for freq in ([],[0],[np.nan],[4e9]):
@@ -340,6 +381,9 @@ class BranchlineControls(unittest.TestCase):
         for rate in (True,0,-1,np.nan):
             with self.assertRaises(ValueError):
                 forecast({},rate)
+        for seconds in (True,0,-1,np.inf,"2700"):
+            with self.assertRaisesRegex(ValueError,"per-port wall limit"):
+                acquire_serial("unstarted",4,max_wall_seconds=seconds)
 
     def test_failed_native_audit_retains_receipt_and_stops_next_excitation(self):
         class ReturnedWorker:
@@ -358,12 +402,14 @@ class BranchlineControls(unittest.TestCase):
                     patch(__name__+".release_group"),patch(__name__+".audit_header",return_value={}), \
                     patch.object(f,"read",return_value=(None,None,None,dict(native_stop=False))):
                 with self.assertRaisesRegex(ValueError,"native audit"):
-                    acquire_serial(out,4,79.325356669)
+                    acquire_serial(out,4,79.325356669,max_wall_seconds=2700.)
                 self.assertEqual(start.call_count,1)
             progress=json.loads((out/"progress.json").read_text())
             self.assertEqual(progress["status"],"rejected")
             self.assertIsNone(progress["active_launcher_pid"])
-            self.assertTrue((out/"port1.worker.json").is_file())
+            self.assertEqual(progress["source_deadline_seconds"],2700.)
+            receipt=json.loads((out/"port1.worker.json").read_text())
+            self.assertEqual(receipt["deadline_seconds"],2700.)
 
     def test_successful_last_mesh_does_not_hide_failed_first_mesh(self):
         ref=f.reference()
@@ -402,8 +448,10 @@ def main():
     for name in ("preflight","fdtd","analyse","study"):
         action.add_argument("--"+name,action="store_true")
     parser.add_argument("--out",type=Path,required=True)
-    parser.add_argument("--mesh",type=int,choices=f.MESHES+f.DEFERRED_MESHES,default=f.MESHES[0])
+    parser.add_argument("--mesh",type=int,choices=f.MESHES+f.DEFERRED_MESHES)
     parser.add_argument("--kind",choices=("hybrid","line"),default="hybrid")
+    parser.add_argument("--arm-design",choices=("nominal",f.CORNER_ESTIMATE),default="nominal",
+                        help="choose nominal quarter-wave arms or the separately estimated lengths")
     parser.add_argument("--line-mm",type=float,choices=f.LINE_LENGTHS,default=20.)
     parser.add_argument("--feed-mm",type=float,choices=(f.FEED,f.LONG_FEED),default=f.FEED)
     parser.add_argument("--padding-mm",type=float,choices=(f.PAD,f.FAR_PAD),default=f.PAD)
@@ -411,14 +459,21 @@ def main():
     parser.add_argument("--cap-ns",type=float,default=f.CAP_S*1e9)
     parser.add_argument("--dt-factor",type=float,choices=(f.CONTROL_DT_FACTOR,f.DT_FACTOR),default=f.DT_FACTOR)
     parser.add_argument("--rate-mcps",type=float,default=10.)
+    parser.add_argument("--max-wall-seconds",type=float,default=1800.,
+                        help="maximum wall time per serial FDTD worker, default 1800 seconds")
     parser.add_argument("--worker-case",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--port",type=int,choices=(1,2,3,4),default=1,help=argparse.SUPPRESS)
     args=parser.parse_args()
     options=dict(kind=args.kind,line_mm=args.line_mm,feed=args.feed_mm,padding=args.padding_mm,
                  end_db=args.end_db,cap_s=args.cap_ns/1e9,dt_factor=args.dt_factor)
+    meshes=f.MESHES
+    if args.arm_design==f.CORNER_ESTIMATE:
+        options["arm_design"]=args.arm_design
+        meshes=f.CORNER_MESHES
+    mesh=meshes[0] if args.mesh is None else args.mesh
     if args.preflight:
         args.out.mkdir(parents=True,exist_ok=False);rows=[]
-        for n in f.MESHES:
+        for n in meshes:
             sim,meta=f.build(n,1,**options)
             path=args.out/f"n{n}.xml";sim.fdtd.Write2XML(str(path))
             rows.append(dict(meta=meta,input_sha256=f.sha(path),forecast_seconds=forecast(meta,args.rate_mcps)))
@@ -427,11 +482,12 @@ def main():
     elif args.analyse:
         print(json.dumps(f.matrix(args.out)[1],indent=2))
     elif args.study:
-        print(json.dumps(f.study(args.out),indent=2))
+        print(json.dumps(f.study(args.out,arm_design=args.arm_design),indent=2))
     elif args.worker_case:
-        print(json.dumps(f.acquire(args.out,args.mesh,args.port,**options),indent=2))
+        print(json.dumps(f.acquire(args.out,mesh,args.port,**options),indent=2))
     else:
-        print(json.dumps(acquire_serial(args.out,args.mesh,args.rate_mcps,**options),indent=2))
+        print(json.dumps(acquire_serial(args.out,mesh,args.rate_mcps,
+                                       max_wall_seconds=args.max_wall_seconds,**options),indent=2))
 
 
 if __name__=="__main__":
