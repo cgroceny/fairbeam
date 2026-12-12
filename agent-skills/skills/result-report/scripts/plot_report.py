@@ -61,11 +61,32 @@ def _label(c, keys):
 
 def _load(path, port):
     curves = A.load_any(path)
+    ports_per_source = {}
+    for c in curves:
+        ports_per_source.setdefault(c.source, set()).add(c.port)
+    for c in curves:
+        c.n_source_ports = len(ports_per_source[c.source])
     if port is not None:
         curves = [c for c in curves if c.port == str(port)]
     elif curves:
         curves = [c for c in curves if c.port == curves[0].port]  # first port only unless asked
     return curves
+
+
+def _same_port(a, b):
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def far_field_for(c):
+    """Far-field entries of the curve's own port. Entries without a port label are kept only when
+    the result has a single port, where they cannot belong to another excitation."""
+    entries = [e for e in c.meta.get("far_field") or [] if isinstance(e, dict)]
+    if any("port" in e for e in entries):
+        return [e for e in entries if "port" in e and _same_port(e["port"], c.port)]
+    return entries if getattr(c, "n_source_ports", None) == 1 else []
 
 
 def _target(ax, band, modes):
@@ -274,7 +295,7 @@ def main(argv=None):
         r["label"] = label
         r["params"] = _params(c)
         r["run"] = c.meta.get("run")
-        r["far_field"] = c.meta.get("far_field")
+        r["far_field"] = far_field_for(c)
         r["mesh"] = c.meta.get("mesh")
         rows.append(r)
     if a.trend or cfg.get("trend"):

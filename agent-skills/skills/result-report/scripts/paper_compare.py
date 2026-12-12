@@ -90,6 +90,12 @@ def verdict(dev_pct):
     return "match (<1 %)" if a < 1 else "close (1-10 %)" if a <= 10 else "gap (>10 %)"
 
 
+def _edge_minimum(db, k):
+    """True when the minimum lies on, or is tied with, either end of the compared range: the true
+    minimum may then lie outside it."""
+    return db[0] <= db[k] or db[-1] <= db[k]
+
+
 def compare(sim_f, sim_db, pf, pdb, thr=-10.0):
     lo, hi = max(sim_f[0], pf[0]), min(sim_f[-1], pf[-1])
     if hi <= lo:
@@ -111,7 +117,7 @@ def compare(sim_f, sim_db, pf, pdb, thr=-10.0):
     out["sim_band"] = band_edges(case_f, case_db, thr)
     interp = np.interp(ref_f, sim_f, sim_db)
     out["rms_difference_db"] = round(float(np.sqrt(np.mean((interp - ref_db) ** 2))), 2)
-    if kp in (0, len(ref_f) - 1) or ks in (0, len(case_f) - 1):
+    if _edge_minimum(ref_db, kp) or _edge_minimum(case_db, ks):
         out["comparison_status"] = "minimum_at_range_edge"
     else:
         out["comparison_status"] = "compared"

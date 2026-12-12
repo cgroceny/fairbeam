@@ -93,6 +93,41 @@ def _bundle_meta(b):
     return meta
 
 
+def _real_reference(v):
+    """A finite positive real reference in ohm, else None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    v = float(v)
+    return v if np.isfinite(v) and v > 0 else None
+
+
+def _matrix_references(b, phys, scalar, n_freq):
+    """Per-frequency real references of one assembled-matrix port, or None when unknown or ambiguous.
+    Mirrors Fairbeam's Touchstone export: the port's ``z_ref_f`` when present (its scalar summary must
+    agree with the matrix reference), otherwise the matrix scalar; waveguide ports need ``z_ref_f``."""
+    z = _real_reference(scalar)
+    pr = ((b.get("results") or {}).get("ports") or {})
+    pr = pr.get(phys) if isinstance(pr, dict) else None
+    pr = pr if isinstance(pr, dict) else {}
+    if "z_ref_f" in pr:
+        refs = pr["z_ref_f"]
+        if z is None or _real_reference(pr.get("z_ref")) != z or not isinstance(refs, list) or len(refs) != n_freq:
+            return None
+        refs = [_real_reference(v) for v in refs]
+        return None if any(v is None for v in refs) else np.asarray(refs, dtype=float)
+    if any(str(p.get("number")) == phys and p.get("type") == "waveguide"
+           for p in b.get("ports") or [] if isinstance(p, dict)):
+        return None
+    return None if z is None else np.full(n_freq, z)
+
+
+def _zin_from_reflection(s, z_ref):
+    """Input impedance seen through reflection ``s`` normalized to the real reference(s) ``z_ref``."""
+    zin = np.full(s.shape, complex(np.nan, np.nan))
+    np.divide(z_ref * (1 + s), 1 - s, out=zin, where=s != 1)
+    return zin
+
+
 def load_bundle(path, data=None):
     """Curves of a Fairbeam result bundle. Multiport bundles with ``results.sparams`` use the matrix
     diagonal (as Fairbeam's plots and exports do) and add a coupling summary."""
@@ -118,12 +153,12 @@ def load_bundle(path, data=None):
             if not e:
                 continue
             phys = str(numbers[k - 1])
-            p = ports.get(phys) or {}
-            zin = (np.asarray(p["zin_re"]) + 1j * np.asarray(p["zin_im"])) if phase_known and "zin_re" in p else None
             z_ref = (sp.get("z_ref") or [None] * n)[k - 1]
             s = np.asarray(e["re"]) + 1j * np.asarray(e["im"])
-            if phase_known and zin is None and isinstance(z_ref, (int, float)):
-                zin = z_ref * (1 + s) / (1 - s)
+            # Sii of the assembled matrix belongs to the matrix references, not to the raw drive's
+            # zin_re/zin_im; derive Zin from the same diagonal (as Fairbeam's study summary does).
+            refs = _matrix_references(b, phys, z_ref, len(f)) if phase_known else None
+            zin = _zin_from_reflection(s, refs) if refs is not None else None
             coupling = []
             for i in range(1, n + 1):
                 if i == k or f"{i},{k}" not in smat:

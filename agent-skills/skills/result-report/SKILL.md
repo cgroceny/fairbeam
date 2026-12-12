@@ -56,7 +56,10 @@ python3 scripts/analyze_s11.py <bundle.json | result.s1p | study.json> ... \
 Per port: minimum |S11|, resonances (prominent minima, default deeper than −6 dB and 3 dB
 prominence) with Zin and VSWR, all bands below −10 dB with interpolated edges, fractional bandwidth
 (relative to the band middle), a flag when a band touches the simulated range, plus coupling
-(max |Sij|) and S-matrix QA for multiport bundles, and run/mesh/far-field facts. Options:
+(max |Sij|) and S-matrix QA for multiport bundles, and run/mesh/far-field facts. In a multiport
+bundle, Zin is derived from the same matrix diagonal Sii as the reported reflection, using that
+port's real reference (per frequency when the bundle has one); with unknown phase or an invalid
+reference, Zin is omitted. Options:
 `--threshold-db`, `--min-depth-db`, `--min-prominence-db`, `--port`.
 
 The minimum agrees with `get_results`. Its `below_minus10db_ghz` spans the first to the last sample
@@ -73,7 +76,8 @@ python3 scripts/plot_report.py --config <plots_config.json>        # see templat
 Writes `s11_overlay.png` (≤ 6 curves), `s11_panorama.png` (panels of ≤ 4 curves; config groups by
 physical meaning: structure exploration / fine tuning / mesh check), `zin.png`, `trend.png`
 (resonance, |S11| at resonance and Dmax against a sweep parameter or mesh density) and
-`metrics.json`/`metrics.csv`. A config can add the paper's target band and resonances as a green
+`metrics.json`/`metrics.csv`. Far-field values in the metrics and trend belong to each curve's own
+port; unlabeled far-field data are used only for single-port results. A config can add the paper's target band and resonances as a green
 band and dotted lines.
 
 Rules:
