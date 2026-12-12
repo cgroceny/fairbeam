@@ -1,10 +1,9 @@
 // S7: exercise designer transforms, component moves, local drawing frames and view preferences
 // through the real browser UI. Fixtures are edited/saved directly only to avoid solver runs.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pythonPath, root } from './stack.mjs';
+import { reindexProjects, root } from './stack.mjs';
 
 const COMPONENT = 'Assembly/Feed';
 const REFERENCE = 'Assembly/Reference';
@@ -210,11 +209,7 @@ async function copyPatternRun(ctx, designId) {
   bundle.created = '2026-10-02T12:00:00+0000';
   const filename = `${designId}--run-s7.json`;
   writeFileSync(join(ctx.stack.projects, filename), JSON.stringify(bundle));
-  execFileSync(pythonPath(), ['-m', 'fairbeam', 'index', ctx.stack.projects], {
-    cwd: join(root, 'python'),
-    env: { ...process.env, PYTHONPATH: join(root, 'python') },
-    stdio: 'ignore',
-  });
+  reindexProjects(ctx.stack.projects);
   return filename;
 }
 

@@ -68,13 +68,14 @@ Windows CI uses its configured `FAIRBEAM_PYTHON` to read the process tree throug
 Windows Tool Help API. Standalone diagnostics without a configured Python use PowerShell.
 Both paths make one attempt within the same time limit.
 
-The full web job uses `node scripts/check-ci-web.mjs` for the existing designer, CST-compatible VBA macro, export and
-state-lifecycle groups. It expands the package scripts and executes each identical Node command
-once, preserving different arguments/flags and failing immediately on an error. The current
-groups have 103 command occurrences and 100 unique commands. This removes three repetitions,
-not any unique test. Standalone npm groups remain available. Use `--list` to inspect the plan;
-`node scripts/check-ci-web-plan.mjs` checks coverage and refusal behavior without running a browser
-or solver. No timeout, assertion, retry policy or cross-platform check is relaxed.
+The full web job runs the designer, CST-compatible VBA macro, export, state-lifecycle and
+release-publisher checks through `node scripts/check-ci-web.mjs`. It expands the npm scripts and
+runs each identical Node command once. Different arguments and flags stay separate. The job stops
+at the first error. Each npm group can still run independently.
+
+Use `node scripts/check-ci-web.mjs --list` to see the current commands and counts.
+`node scripts/check-ci-web-plan.mjs` verifies coverage and rejection of unsupported commands without
+starting a browser or solver. Timeouts, assertions, retries and cross-platform checks stay in place.
 
 ## Publish the website once per reviewed batch
 

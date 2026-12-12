@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 //
 //   npm run check:scenarios                      all scenarios, both languages
 //   node scripts/check-scenarios.mjs S3 --lang en   only S3, only English
+//   node scripts/check-scenarios.mjs S8          both field maps and appearance export
 //   node scripts/check-scenarios.mjs --skip-run  skip S1's one coarse solver run
 //
 // It starts Vite and a run server on free ports over a temp folder and stops both by PID.
@@ -141,6 +142,9 @@ SCENARIOS.push({
   },
 });
 
+// Each scenario needs its own attempt directory and summary, even in a shared CLI group.
+assert.equal(new Set(SCENARIOS.map(s => s.id)).size, SCENARIOS.length, 'scenario IDs must be unique');
+
 // Cross-process solver lock so two checks never run the solver at once: mkdir takes it, rmdir releases it
 const LOCK = '/tmp/fairbeam-sim.lock';
 function takeSimLock() {
@@ -187,7 +191,7 @@ try {
   }
   console.log(`Scenario checks (${langs.join(', ')}); failing screenshots go to ${failureDir}`);
   for (const scenario of SCENARIOS) {
-    if (only.length && !only.includes(scenario.id)) continue;
+    if (only.length && !only.includes(scenario.id) && !only.includes(scenario.group)) continue;
     for (const lang of langs) for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
       console.log(`\n${scenario.id} ${scenario.title} [${lang}]${attempt > 1 ? ` (retry ${attempt - 1} on CI)` : ''}`);
       const context = await browser.createBrowserContext();

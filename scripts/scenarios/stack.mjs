@@ -4,7 +4,7 @@
 // while the run server writes runs and designs into --projects. So the temp public folder is a copy
 // of public/ and the server's --projects is that copy's projects/: what the server writes the viewer
 // can load. Nothing here touches the checkout's public/projects or python/models.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { access, cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -32,6 +32,14 @@ async function waitFor(url, what, ms = 60000, alive = () => true) {
 }
 
 export const pythonPath = () => process.env.FAIRBEAM_PYTHON || join(process.env.HOME ?? '', 'opt/openEMS/venv/bin/python');
+
+/** Reflect runs added directly to the temporary projects folder before the next UI read. */
+export function reindexProjects(projects) {
+  const cwd = join(root, 'python');
+  execFileSync(pythonPath(), ['-m', 'fairbeam', 'index', projects], {
+    cwd, env: { ...process.env, PYTHONPATH: cwd }, stdio: 'ignore', windowsHide: true,
+  });
+}
 
 export async function chromePath() {
   const cands = [process.env.FAIRBEAM_CHROME,

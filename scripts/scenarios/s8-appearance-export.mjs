@@ -26,7 +26,7 @@ async function downloaded(folder, suffix) {
 }
 
 export default {
-  id: 'S8', title: 'Appearance persistence and current-design export',
+  id: 'S8A', group: 'S8', title: 'Appearance persistence and current-design export',
   async run(s, ctx) {
     await s.step('default fonts and keyboard appearance tabs', async () => {
       await s.page.goto(s.url, { waitUntil: 'domcontentloaded' });

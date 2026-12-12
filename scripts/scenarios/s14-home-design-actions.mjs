@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {execFileSync} from 'node:child_process';
-import {root, pythonPath} from './stack.mjs';
+import { reindexProjects, root } from './stack.mjs';
+
 export default {
  id:'S14', title:'Saved design context actions preserve identity and results',
  async run(s,ctx){
@@ -21,7 +21,7 @@ export default {
    const bundle=JSON.parse(readFileSync(join(root,'public/projects/sierpinski-monopole--iterations-0.json'),'utf8'));
    bundle.model.id=before.design.model.id;
    runPath=join(ctx.stack.projects,`${before.id}--run-home.json`);runBytes=JSON.stringify(bundle);writeFileSync(runPath,runBytes);
-   execFileSync(pythonPath(),['-m','fairbeam','index',ctx.stack.projects],{cwd:join(root,'python'),env:{...process.env,PYTHONPATH:join(root,'python')},windowsHide:true,stdio:'ignore'});
+   reindexProjects(ctx.stack.projects);
    await s.ev((_,m)=>m.state.loadIndex(),null,{state:'/src/state.ts'});
    assert.ok((await s.ev((_,m)=>m.r.designRuns(),null,{r:'/src/designer/runResults.ts'})).some(r=>r.file===`${before.id}--run-home.json`));
    await s.page.evaluate(async ({id,name})=>{const r=await fetch('/api/designs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,name,template:'empty'})});if(!r.ok)throw new Error(await r.text());},{id:`other_${s.lang}_${ctx.stamp}`,name:duplicate});

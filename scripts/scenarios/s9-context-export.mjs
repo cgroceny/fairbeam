@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {execFileSync} from 'node:child_process';
 import {checkVisibleExports} from './visible-export-checks.mjs';
-import {pythonPath,root} from './stack.mjs';
+import { reindexProjects, root } from './stack.mjs';
+
 async function menu(s){
  const label=await s.T('contextExport.label');
  assert.equal(await s.page.$eval('.header-cst',e=>e.getAttribute('aria-label')),label);
@@ -45,7 +45,7 @@ export default {id:'S9',title:'Export the active visible surface',async run(s,ct
  });
  await s.step('result-tab exports use actual chart and data, never the hidden 3D canvas',async()=>{
   const fixture=JSON.parse(readFileSync(join(root,'public/projects/patch-antenna.json'),'utf8'));fixture.model.id=id;writeFileSync(join(ctx.stack.projects,`${id}--run-a.json`),JSON.stringify(fixture));
-  execFileSync(pythonPath(),['-m','fairbeam','index',ctx.stack.projects],{cwd:join(root,'python'),env:{...process.env,PYTHONPATH:join(root,'python')},stdio:'ignore',windowsHide:true});
+  reindexProjects(ctx.stack.projects);
   await s.click('ribbon.tab.home',{sel:'.rb-tab'});await s.click('common.save',{sel:'.rb-btn'});await s.sleep(300);await s.page.reload({waitUntil:'domcontentloaded'});await s.wait('.rb');
   await s.showDesignPanel();await (await s.wait('.nt-row[data-id^="run:"]')).click();await s.click('ribbon.tab.post',{sel:'.rb-tab'});await s.click('ribbon.post.sparams',{sel:'.rb-btn'});await s.wait('.dw-result-plot .chart svg');
   await menu(s);assert.equal(await s.page.$$eval('[data-export-action="geometry"]',e=>e.length),0);assert.equal(await s.page.$eval('[data-export-action="result-csv"]',e=>e.disabled),false);await s.press('Escape');
