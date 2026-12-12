@@ -32,6 +32,7 @@ NOMINAL_HYBRID_DT_S = {4:3.5503619173394506e-13,6:2.422866762794692e-13,8:1.5252
 LINE_LENGTHS = (20., 30.)
 PAD, FAR_PAD, PML = 12., 20., 8
 CAP_S, TIME_CAP_S, END_DB, THREADS = 24e-9, 32e-9, -80., 4
+TIME_NOTCH_DELAY_STEPS = 426
 DT_FACTOR, CONTROL_DT_FACTOR = .7, .5
 NATIVE_STEP_RATIO_MAX = .97
 PROPAGATION_MARKER = "FAIRBEAM-BRANCHLINE-PROPAGATION-BEGIN"
@@ -135,7 +136,7 @@ def edge_brackets(lower, upper, delta):
 
 
 def build(n, port, *, kind="hybrid", line_mm=20., feed=FEED, padding=PAD,
-          end_db=END_DB, cap_s=CAP_S, dt_factor=DT_FACTOR, arm_design="nominal"):
+          end_db=END_DB, cap_s=CAP_S, dt_factor=DT_FACTOR, arm_design="nominal", late_notch=False):
     if (isinstance(n,bool) or not isinstance(n,int) or n not in MESHES+DEFERRED_MESHES
             or kind not in ("hybrid","line") or line_mm not in LINE_LENGTHS
             or isinstance(port,bool) or not isinstance(port,int)
@@ -148,6 +149,10 @@ def build(n, port, *, kind="hybrid", line_mm=20., feed=FEED, padding=PAD,
             or arm_design not in ("nominal",CORNER_ESTIMATE)
             or (arm_design==CORNER_ESTIMATE and n not in CORNER_MESHES)):
         raise ValueError("declared mesh, device, port, geometry and time controls required")
+    if not isinstance(late_notch,bool) or (late_notch and
+            (n,kind,feed,padding,end_db,cap_s,dt_factor,arm_design) !=
+            (CORNER_CONTROL_MESH,"hybrid",FEED,PAD,-90.,TIME_CAP_S,DT_FACTOR,CORNER_ESTIMATE)):
+        raise ValueError("late notch requires the n6 corner-estimate time control")
     g=geometry()
     if arm_design==CORNER_ESTIMATE:
         horizontal,vertical=CORNER_LENGTHS_MM
@@ -235,7 +240,41 @@ def build(n, port, *, kind="hybrid", line_mm=20., feed=FEED, padding=PAD,
         excitation=sim.excitation,f_max_hz=float(FREQUENCIES[-1]),boundaries=sim.boundaries)
     if arm_design==CORNER_ESTIMATE:
         meta.update(arm_design=arm_design,scope=CORNER_SCOPE)
+    if late_notch:
+        # The 4.84 GHz terminal tail selected this integer delay. The two
+        # pulses average to a spectral zero near that tone on the unchanged clock.
+        delay=TIME_NOTCH_DELAY_STEPS*dt
+        pulse=excitation.dgauss_expression(sim.f_max)
+        delayed=pulse.replace("(t-",f"(t-{delay:.16g}-")
+        waveform=f"(({pulse})+({delayed}))/2"
+        sim.fdtd.SetCustomExcite(waveform,sim.f_max,sim.f_max)
+        sim.excitation=dict(type="two-delayed-gaussian-derivatives",expression=waveform,
+                            delay_s=delay,f_min=sim.f_min,f_max=sim.f_max)
+        meta.update(late_notch=True,excitation=sim.excitation,source_duration_s=meta["source_duration_s"]+delay)
     return sim,meta
+
+
+def audit_late_notch(path,meta):
+    """Check the measured integer clock and the entire allocated waveform."""
+    data=np.loadtxt(path,comments="%",ndmin=2)
+    dt=meta["native"]["dt_s"]
+    clock=np.arange(len(data))*dt
+    # rc3 writes N samples starting at zero. At the end of this run the
+    # relative print tolerance alone could accept a different integer tick.
+    if (data.shape!=(meta["max_timesteps"],2) or not np.isfinite(dt) or dt<=0
+            or not np.isfinite(data).all()
+            or np.any(abs(data[:,0]-clock)>=.5*dt)
+            or not np.allclose(data[:,0],clock,rtol=6e-6,atol=dt*1e-6)):
+        raise ValueError("expected the complete sampled notch waveform clock")
+    tau=excitation.dgauss_duration_s(meta["f_max_hz"])/10
+    center,tau=float(f"{5*tau:.6e}"),float(f"{tau:.6e}")
+    delay=meta["excitation"]["delay_s"]
+    q=np.stack(((clock-center)/tau,(clock-center-delay)/tau))
+    expected=-float(f"{np.sqrt(2*np.e):.8f}")*np.mean(q*np.exp(-q*q),axis=0)
+    error=float(np.max(abs(data[:,1]-expected))/np.max(abs(expected)))
+    if error>6e-6:
+        raise ValueError("unexpected measured notch waveform")
+    return dict(sha256=sha(path),peak_relative_error=error)
 
 
 def trace_clock(data,native):
@@ -333,6 +372,8 @@ def acquire(out,n,port,**options):
         raise RuntimeError("source/runtime changed during acquisition")
     meta.update(native=native,run=sim.run_stats,waves_sha256=sha(out/"waves.npz"),raw_traces=traces,
                 completed_utc=datetime.now(timezone.utc).isoformat())
+    if meta.get("late_notch"):
+        meta["source_trace"]=audit_late_notch(out/"raw/et",meta)
     save(out/"report.json",meta)
     return meta
 
@@ -350,9 +391,11 @@ def read(out):
         raise ValueError("changed or failed native operator stability preflight")
     _,expected=build(meta["n"],meta["excited_port"],kind=meta["kind"],line_mm=meta["line_mm"],
         feed=meta["feed_mm"],padding=meta["padding_mm"],end_db=meta["end_db"],cap_s=meta["cap_s"],
-        dt_factor=meta["dt_factor"],arm_design=meta.get("arm_design","nominal"))
+        dt_factor=meta["dt_factor"],arm_design=meta.get("arm_design","nominal"),late_notch=meta.get("late_notch",False))
     if any(meta[k]!=value for k,value in json.loads(json.dumps(expected)).items()):
         raise ValueError("different declared geometry or acquisition settings")
+    if expected.get("late_notch") and audit_late_notch(out/"raw/et",meta)!=meta.get("source_trace"):
+        raise ValueError("changed measured notch source")
     count=4 if meta["kind"]=="hybrid" else 2
     if set(meta["raw_traces"])!={f"port_{k}t_{p}" for k in ("u","i") for p in range(1,count+1)}:
         raise ValueError("all native voltage/current traces required")
@@ -406,7 +449,7 @@ def matrix(root):
     root=Path(root);first=json.loads((root/"port1/report.json").read_text(encoding="utf-8"))
     count=4 if first["kind"]=="hybrid" else 2
     records=[read(root/f"port{p}") for p in range(1,count+1)]
-    keys=("n","kind","line_mm","feed_mm","padding_mm","end_db","cap_s","dt_factor","geometry","mesh_mm","arm_design")
+    keys=("n","kind","line_mm","feed_mm","padding_mm","end_db","cap_s","dt_factor","geometry","mesh_mm","arm_design","late_notch")
     if any(r[0]["excited_port"]!=p or any(r[0].get(k)!=first.get(k) for k in keys) for p,r in enumerate(records,1)):
         raise ValueError("mixed cohort settings")
     s,quality=waves_to_s(np.array([r[1] for r in records]),np.array([r[2] for r in records]))
@@ -442,6 +485,8 @@ def study(root, *, arm_design="nominal"):
         scattering,result=matrix(root/name)
         if result.get("arm_design","nominal")!=arm_design:
             raise ValueError(f"incorrect arm design for {name}")
+        if result.get("late_notch"):
+            raise ValueError("the separate late-notch control cannot replace an ordinary study cohort")
         return scattering,result
 
     ordinary=[selected_matrix(f"n{n}") for n in meshes]
