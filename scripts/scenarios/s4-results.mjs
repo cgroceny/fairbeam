@@ -2,28 +2,10 @@
 // The runs are the bundled example bundles copied into the projects folder as runs of a new design
 // (no solver).
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pythonPath, root } from './stack.mjs';
-
-// A 3 x 2 E-field map with its phasor (a circular polarization), as python/fairbeam/field_planes.py
-// writes it: none of the bundled example bundles carries field planes.
-function fieldMap() {
-  const ex = { re: [100, 0, -100, 50, 0, 25], im: [0, 100, 0, 0, -50, 25] };
-  const ey = { re: ex.im.map((v) => -v), im: ex.re.slice() };
-  const bytes = new Int8Array(6 * 3 * 2);
-  for (let px = 0; px < 6; px++) [ex, ey, { re: Array(6).fill(0), im: Array(6).fill(0) }].forEach((c, k) => {
-    bytes[(px * 3 + k) * 2] = Math.round((127 * c.re[px]) / 100);
-    bytes[(px * 3 + k) * 2 + 1] = Math.round((127 * c.im[px]) / 100);
-  });
-  return {
-    quantity: 'E', component: 'abs', normal: 'z', axis: 2, u_axis: 0, v_axis: 1, position_mm: 2.5, requested_mm: 2.524,
-    f: 2.45e9, u_range: [-10, 10], v_range: [-5, 5], nu: 3, nv: 2, unit: 'V/m',
-    normalization: '1 W incident power at the driven port (peak phasor)', max: 1000, magnitude: [[1000, 100, 10], [1, 0, 500]], port: 1,
-    phasor: { components: ['x', 'y', 'z'], peak: 100, data: Buffer.from(bytes.buffer).toString('base64') },
-  };
-}
+import { reindexProjects, root } from './stack.mjs';
+import { fieldMap } from './field-map-fixture.mjs';
 
 async function copyRun(ctx, source, id, letter, name, created, extra = {}) {
   const bundle = JSON.parse(readFileSync(join(root, 'public', 'projects', source), 'utf8'));
@@ -59,7 +41,7 @@ export default {
     await s.step('two example bundles appear as runs of the design', async () => {
       await copyRun(ctx, 'patch-antenna.json', id, 'a', 'Run A (with field maps)', '2026-09-20T10:00:00+0000', { field_planes: [fieldMap()] });
       await copyRun(ctx, 'inset-patch.json', id, 'b', 'Run B', '2026-09-20T11:00:00+0000');
-      execFileSync(pythonPath(), ['-m', 'fairbeam', 'index', ctx.stack.projects], { cwd: join(root, 'python'), env: { ...process.env, PYTHONPATH: join(root, 'python') }, stdio: 'ignore' });
+      reindexProjects(ctx.stack.projects);
       await s.page.reload({ waitUntil: 'domcontentloaded' });
       await s.wait('.rb');
       await s.waitFor(() => document.querySelectorAll('.nt-row[data-id^="run:"]').length >= 2, null, { what: 'two runs in the tree', timeout: 20000 });

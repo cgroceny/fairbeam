@@ -388,14 +388,18 @@ def shift_reference_planes_from_lines(s, s_short, s_long, *, length_difference_m
 
     modes = [_relative_line_modes(short, long, phase_hint),
              _relative_line_modes(short[:, ::-1, ::-1], long[:, ::-1, ::-1], phase_hint)]
-    logs, vectors = (np.stack(pair, axis=1)[:, sides - 1] for pair in zip(*modes))
+    # Validate both orientations, then invert once per used side. Ports sharing
+    # a basis can still have different signed distances.
+    used, index = np.unique(sides - 1, return_inverse=True)
+    used_modes = [modes[i] for i in used]
+    logs, bases = (np.stack(pair, axis=1) for pair in zip(*used_modes))
     with np.errstate(over="ignore", invalid="ignore"):
-        exponents = -logs * (distances / separation)[None, :, None]
+        exponents = -logs[:, index] * (distances / separation)[None, :, None]
         eigen = _finite_exp(exponents)
         # Similarity preserves the determinant. Subtracting a*d - b*c can
         # lose it entirely for a long, lossy line behind a mismatched launch.
         determinant = _finite_exp(exponents.sum(axis=-1))
-    embed = (vectors * eigen[..., None, :]) @ np.linalg.inv(vectors)
+    embed = (bases[:, index] * eigen[..., None, :]) @ np.linalg.inv(bases)[:, index]
     if not np.isfinite(embed).all() or np.any(np.abs(embed[..., 0, 0]) < 1e-12):
         raise ValueError("relative feed cascade has no finite scattering representation")
     a, b, c = embed[..., 0, 0], embed[..., 0, 1], embed[..., 1, 0]

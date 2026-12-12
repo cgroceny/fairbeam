@@ -2,37 +2,10 @@
 // resistors at their world coordinates, and the field map switches between its 2D and 3D views.
 // No solver: the run is a bundled example bundle with a synthetic field plane.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pythonPath, root } from './stack.mjs';
-
-// A 3 x 2 E-field map with its phasor (a circular polarization), as python/fairbeam/field_planes.py
-// writes it: none of the bundled example bundles carries field planes.
-function fieldMap() {
-  const ex = { re: [100, 0, -100, 50, 0, 25], im: [0, 100, 0, 0, -50, 25] };
-  const ey = { re: ex.im.map((v) => -v), im: ex.re.slice() };
-  const bytes = new Int8Array(6 * 3 * 2);
-  for (let px = 0; px < 6; px++) [ex, ey, { re: Array(6).fill(0), im: Array(6).fill(0) }].forEach((c, k) => {
-    bytes[(px * 3 + k) * 2] = Math.round((127 * c.re[px]) / 100);
-    bytes[(px * 3 + k) * 2 + 1] = Math.round((127 * c.im[px]) / 100);
-  });
-  return {
-    quantity: 'E', component: 'abs', normal: 'z', axis: 2, u_axis: 0, v_axis: 1, position_mm: 2.5, requested_mm: 2.524,
-    f: 2.45e9, u_range: [-10, 10], v_range: [-5, 5], nu: 3, nv: 2, unit: 'V/m',
-    normalization: '1 W incident power at the driven port (peak phasor)', max: 1000, magnitude: [[1000, 100, 10], [1, 0, 500]], port: 1,
-    phasor: { components: ['x', 'y', 'z'], peak: 100, data: Buffer.from(bytes.buffer).toString('base64') },
-  };
-}
-
-async function copyRun(ctx, source, id, letter, name, created, extra = {}) {
-  const bundle = JSON.parse(readFileSync(join(root, 'public', 'projects', source), 'utf8'));
-  bundle.model = { ...bundle.model, id, name: `${bundle.model.name ?? name}` };
-  bundle.name = name;
-  bundle.created = created;
-  Object.assign(bundle, extra);
-  writeFileSync(join(ctx.stack.projects, `${id}--run-${letter}.json`), JSON.stringify(bundle));
-}
+import { reindexProjects, root } from './stack.mjs';
+import { fieldMap } from './field-map-fixture.mjs';
 
 
 const TRANSFORM_PANEL = '.tf-panel';
@@ -114,7 +87,7 @@ export default {
       bundle.created = '2026-10-03T10:00:00+0000';
       bundle.field_planes = [fieldMap()];
       writeFileSync(join(ctx.stack.projects, `${id}--run-a.json`), JSON.stringify(bundle));
-      execFileSync(pythonPath(), ['-m', 'fairbeam', 'index', ctx.stack.projects], { cwd: join(root, 'python'), env: { ...process.env, PYTHONPATH: join(root, 'python') }, stdio: 'ignore' });
+      reindexProjects(ctx.stack.projects);
       await s.store((_, m) => m.s.dirty() && null);
       await s.click('ribbon.tab.home', { sel: '.rb-tab' });
       await s.click('common.save', { sel: '.rb-btn' });

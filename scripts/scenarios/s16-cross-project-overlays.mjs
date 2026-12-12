@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
-import {root,pythonPath} from './stack.mjs';
+import { reindexProjects, root } from './stack.mjs';
+
 export default {
  id:'S16',title:'Other project results are safe Design comparison overlays',
  async run(s,ctx){
@@ -28,7 +28,7 @@ export default {
    for(const [file,id,name,source] of [[localFile,current.design.model.id,'Local RF run','patch-antenna.json'],[foreignFile,other.design.model.id,'Foreign RF run','inset-patch.json']]){
     const bundle=JSON.parse(readFileSync(join(root,'public/projects',source),'utf8'));bundle.model.id=id;bundle.name=name;writeFileSync(join(ctx.stack.projects,file),JSON.stringify(bundle));
    }
-   execFileSync(pythonPath(),['-m','fairbeam','index',ctx.stack.projects],{cwd:join(root,'python'),env:{...process.env,PYTHONPATH:join(root,'python')},windowsHide:true,stdio:'ignore'});
+   reindexProjects(ctx.stack.projects);
    await s.ev(async(_,m)=>{await m.state.loadIndex();await m.runner.refreshModels();},null,{state:'/src/state.ts',runner:'/src/runner/store.ts'});
    await s.store((_,m)=>m.s.edit(d=>d.model.description='Unsaved edit must survive result overlays'));
    before=await snapshot();history=await s.store((_,m)=>m.s.historyMark());
