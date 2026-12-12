@@ -76,7 +76,12 @@ class Protocol(unittest.TestCase):
         read = rpc(self.server, "resources/read", {"uri": "fairbeam://guide/design-format"})["result"]
         self.assertIn("lumped", read["contents"][0]["text"])
         names = {p["name"] for p in rpc(self.server, "prompts/list")["result"]["prompts"]}
-        self.assertEqual(names, {"design_antenna", "review_result"})
+        self.assertEqual(names, {"design_antenna", "review_result", "reproduce_paper"})
+        msg = rpc(self.server, "prompts/get", {"name": "reproduce_paper", "arguments": {"paper": "doi:10.0/x", "focus": "S11"}})
+        text = msg["result"]["messages"][0]["content"]["text"]
+        self.assertIn("doi:10.0/x", text)
+        self.assertIn("render_design", text)
+        self.assertIn("not measurements", text)
         msg = rpc(self.server, "prompts/get", {"name": "design_antenna", "arguments": {"antenna": "dipole", "frequency": "7.1 MHz"}})
         self.assertIn("7.1 MHz", msg["result"]["messages"][0]["content"]["text"])
 

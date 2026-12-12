@@ -1,0 +1,10 @@
+{
+  "name": "fairbeam-research",
+  "version": "0.1.0",
+  "description": "Reproduce antenna and RF papers with Fairbeam: extract a model spec from a paper, screen its formulas, build and check the design over the Fairbeam MCP server, simulate with openEMS, compare with the paper and report.",
+  "author": { "name": "Fairbeam contributors" },
+  "homepage": "https://fairbeam.org",
+  "repository": "https://github.com/ismailakdag/fairbeam",
+  "license": "GPL-3.0-or-later AND MIT",
+  "keywords": ["antenna", "rf", "openems", "fdtd", "paper-reproduction", "mcp"]
+}

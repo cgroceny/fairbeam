@@ -1,0 +1,16 @@
+{
+  "name": "fairbeam",
+  "owner": {
+    "name": "Fairbeam contributors"
+  },
+  "plugins": [
+    {
+      "name": "fairbeam-research",
+      "source": "./agent-skills",
+      "description": "Paper reproduction skills for Fairbeam (openEMS) over its MCP server."
+    }
+  ],
+  "metadata": {
+    "description": "Fairbeam's agent plugins: paper reproduction skills for antenna and RF design with openEMS."
+  }
+}
