@@ -23,9 +23,32 @@ export function planPullRequest(files, draft) {
     docs: !scope.full, deferred, reuse: false};
 }
 
-// A green lightweight draft run is deliberately insufficient. Read actual job
-// conclusions; both the native/browser runner and web checks must have succeeded.
+// Only documentation PRs can qualify without Windows. The Actions API omits PR
+// references on forks, so verify the base and tested tree in the web job too.
+function matchesDocsRun(run, web, {base, tree, number}) {
+  if (run.status !== 'completed' || run.path !== '.github/workflows/ci.yml' ||
+      !Array.isArray(web.steps) || !Array.isArray(run.pull_requests)) return false;
+  const builds = web.steps.filter(s => s.name === 'Documentation and website build');
+  const checks = web.steps.filter(s => s.name.startsWith('Verify docs PR '));
+  if (builds.length !== 1 || checks.length !== 1 ||
+      ![builds[0], checks[0]].every(s => s.status === 'completed' && s.conclusion === 'success')) return false;
+  const match = /^Verify docs PR ([1-9]\d*) base ([a-f0-9]{40}) tree ([a-f0-9]{40})$/.exec(checks[0].name);
+  if (!match || match[2] !== base || match[3] !== tree || (number !== undefined && Number(match[1]) !== number)) return false;
+  const refs = run.pull_requests;
+  return refs.length === 0 || (refs.length === 1 && refs[0].number === Number(match[1]) &&
+    refs[0].base?.sha === base && refs[0].head?.sha === run.head_sha);
+}
+
 export async function hasFullQualification(sha, repository, token, request = fetch) {
+  return hasQualification(sha, repository, token, request);
+}
+
+export async function hasDocsQualification(sha, repository, token, docs, request = fetch) {
+  if (!docs?.base || !docs.tree) return false;
+  return hasQualification(sha, repository, token, request, docs);
+}
+
+async function hasQualification(sha, repository, token, request, docs) {
   if (!token) return false;
   const get = async path => {
     const response = await request(`https://api.github.com/repos/${repository}/${path}`, {
@@ -36,16 +59,18 @@ export async function hasFullQualification(sha, repository, token, request = fet
     return await response.json();
   };
   try {
-    for (const event of ['pull_request', 'workflow_dispatch']) {
+    for (const event of docs ? ['pull_request'] : ['pull_request', 'workflow_dispatch']) {
       const data = await get(`actions/workflows/ci.yml/runs?event=${event}&status=success&head_sha=${sha}&per_page=100`);
       for (const run of data.workflow_runs ?? []) {
         if (run.head_sha !== sha || run.event !== event || run.conclusion !== 'success') continue;
         const data = await get(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-        if (!Array.isArray(data.jobs) || data.total_count > 100) continue;
-        if (['plan', 'web', 'windows', 'gate'].every(name => {
+        if (!Array.isArray(data.jobs) || data.total_count !== data.jobs.length || data.total_count > 100) continue;
+        const passed = ['plan', 'web', 'windows', 'gate'].every(name => {
           const jobs = data.jobs.filter(job => job.name === name);
-          return jobs.length === 1 && jobs[0].status === 'completed' && jobs[0].conclusion === 'success';
-        })) return true;
+          const expected = docs && name === 'windows' ? 'skipped' : 'success';
+          return jobs.length === 1 && jobs[0].status === 'completed' && jobs[0].conclusion === expected;
+        });
+        if (passed && (!docs || matchesDocsRun(run, data.jobs.find(job => job.name === 'web'), docs))) return true;
       }
     }
   } catch { /* Missing or ambiguous evidence must run the checks, never skip them. */ }
@@ -56,33 +81,40 @@ export async function verifiedMergeReuse(head, git, hasSuccessfulPrRun) {
   const parents = git(['rev-list', '--parents', '-n', '1', head]).trim().split(/\s+/);
   if (parents.length !== 3) return false;
   const tested = parents[2];
-  if (git(['rev-parse', `${head}^{tree}`]).trim() !== git(['rev-parse', `${tested}^{tree}`]).trim()) return false;
-  return await hasSuccessfulPrRun(tested);
+  const tree = git(['rev-parse', `${head}^{tree}`]).trim();
+  if (tree !== git(['rev-parse', `${tested}^{tree}`]).trim()) return false;
+  return await hasSuccessfulPrRun(tested, parents[1], tree);
 }
 
 async function run() {
   const git = args => execFileSync('git', args, {encoding:'utf8', maxBuffer:16*1024*1024});
+  const changed = (a, b) => git(['diff', '--no-renames', '--name-only', '-z', a, b, '--']).split('\0').filter(Boolean);
+  const {GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token} = process.env;
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const kind = process.env.GITHUB_EVENT_NAME;
   let result = {full:true, native:true, docs:false, deferred:false, reuse:false, reason:'Manual or unknown event: full qualification'};
   try {
     if (kind === 'pull_request') {
-      const base = git(['merge-base', event.pull_request.base.sha, event.pull_request.head.sha]).trim();
-      const files = git(['diff', '--name-only', '-z', base, event.pull_request.head.sha, '--']).split('\0').filter(Boolean);
-      result = {...planPullRequest(files, event.pull_request.draft), reason:`Pull request: ${files.length} changed paths`};
+      const pr = event.pull_request;
+      const base = git(['merge-base', pr.base.sha, pr.head.sha]).trim();
+      const files = changed(base, pr.head.sha);
+      result = {...planPullRequest(files, pr.draft), reason:`Pull request: ${files.length} changed paths`};
       if (result.deferred) result.reason += '; draft editing checks only, full qualification deferred until ready or manual dispatch';
-    } else if (kind === 'push') {
-      const reuse = await verifiedMergeReuse(process.env.GITHUB_SHA, git, sha =>
-        hasFullQualification(sha, process.env.GITHUB_REPOSITORY, process.env.GITHUB_TOKEN));
-      if (reuse) result = {full:false, native:false, reuse:true, reason:'Merge tree exactly matches a successful PR CI head'};
-      else {
-        // A documentation-only push should not become a native run merely because
-        // its PR was merged before the documentation checks finished.
-        const files = git(['diff', '--name-only', '-z', event.before, process.env.GITHUB_SHA, '--']).split('\0').filter(Boolean);
-        const scope = classify(files);
-        result = {...scope, docs: !scope.full, deferred:false, reuse:false,
-          reason: scope.full ? 'No identical fully qualified PR/dispatch tree: full qualification' : 'Documentation-only push: web/site qualification'};
+      if (result.docs && event.action === 'ready_for_review' && pr.draft === false && Number.isSafeInteger(pr.number)) {
+        const tree = git(['rev-parse', `${process.env.GITHUB_SHA}^{tree}`]).trim();
+        if (await hasDocsQualification(pr.head.sha, repo, token, {number: pr.number, base: pr.base.sha, tree})) {
+          result.reuse = true;
+          result.reason = 'Documentation checks already passed on this PR base, head and tree';
+        }
       }
+    } else if (kind === 'push') {
+      const scope = classify(changed(event.before, process.env.GITHUB_SHA));
+      const reuse = await verifiedMergeReuse(process.env.GITHUB_SHA, git, (sha, base, tree) =>
+        scope.full ? hasFullQualification(sha, repo, token) :
+          base === event.before && hasDocsQualification(sha, repo, token, {base, tree}));
+      if (reuse) result = {full:false, native:false, reuse:true, reason:'Merge tree matches a successful run for this scope'};
+      else result = {...scope, docs: !scope.full, deferred:false, reuse:false,
+        reason: scope.full ? 'No identical fully qualified PR/dispatch tree: full qualification' : 'Documentation-only push: web/site qualification'};
     }
   } catch {
     result = {full:true, native:true, docs:false, deferred:false, reuse:false, reason:'Planning evidence unavailable: full qualification'};
