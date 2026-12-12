@@ -69,7 +69,7 @@
     <div class="shell page-head">
       <p class="eyebrow">Features</p>
       <h1>What Fairbeam does</h1>
-      <p class="lede">Feature overview: modeling, simulation, exports, example projects and their simulated results.</p>
+      <p class="lede">Design antennas and RF circuits in Fairbeam 0.9.0, run openEMS and compare the results with your design goals.</p>
     </div>
 
     <div class="shell page-layout">
@@ -90,7 +90,15 @@
           <ul class="feature-grid feature-grid-2">
             <li>
               <h3>Ribbon-based designer</h3>
-              <p>A one-row ribbon, a collapsible navigation tree, properties and dock, and a Python side panel. Bricks, cylinders, spheres, cones, tori, wires, polygons and extrusions; draw bricks in 3D, extrude a picked face, booleans, one Transform dialog, shortcuts, Undo, Redo and Save As.</p>
+              <p>Draw solids in 3D, extrude a face or combine shapes with Boolean operations. Rotate the view in 90° steps without changing the geometry. Expand the mesh dialog to see more settings side by side.</p>
+            </li>
+            <li>
+              <h3>Antenna calculator</h3>
+              <p>Enter a target frequency to get an editable 3D draft of a folded dipole, a quarter-wave ground-plane antenna or a three-element Yagi-Uda. Simulate the draft to check the starting dimensions.</p>
+            </li>
+            <li>
+              <h3>Reuse solids across designs</h3>
+              <p>Export selected solids with their parameters and materials as JSON. Before importing them into another design, preview conflicts and choose which values to keep. Undo the import in one step.</p>
             </li>
             <li>
               <h3>Import a VBA macro</h3>
@@ -102,7 +110,7 @@
             </li>
             <li>
               <h3>Start templates and examples</h3>
-              <p>Start from a half-wave dipole, a quarter-wave monopole, an open-ended waveguide, a printed sleeve dipole or a two-port microstrip line, or pick an example from a searchable list, which now includes a 2-element collinear and a 5-element Yagi for 867&nbsp;MHz.</p>
+              <p>Start with a template for a dipole, monopole, open-ended waveguide or microstrip line. You can also open an editable copy of a desktop example, including HF dipoles and 867 MHz antennas.</p>
             </li>
             <li>
               <h3>Import PCB artwork</h3>
@@ -122,11 +130,11 @@
             </li>
             <li>
               <h3>Parameter sweeps</h3>
-              <p>Queue checked sweep sequences over up to six parameters and compare selected runs, up to eight at a time, in one plot.</p>
+              <p>Sweep up to six parameters. If a point fails, Fairbeam records the error and continues with the remaining points. Compare up to eight runs on one plot.</p>
             </li>
             <li>
               <h3>Goal-driven optimizer</h3>
-              <p>Goals such as f<sub>0</sub>, |S11| at a frequency, bandwidth, D<sub>max</sub> or |S<sub>ij</sub>| limits, over as many parameters as you vary. Secant, Nelder–Mead, Bayesian, CMA-ES, particle swarm, genetic and trust-region searches, with live progress; the best result is kept to open, apply or save.</p>
+              <p>Tune dimensions for resonance, bandwidth or matching. Follow the active candidate’s timestep, field energy and estimated time left, then inspect the best result before applying it.</p>
             </li>
             <li>
               <h3>Multi-port S-parameters</h3>
@@ -137,8 +145,8 @@
               <p>Result tabs: S-parameters, impedance, VSWR, Smith chart, efficiency and patterns, with markers for resonances and bandwidth, hover read-outs and your own markers. Runs are compared by the parameters that differ; Copy data and CSV in dB, phase, Re/Im or magnitude/phase.</p>
             </li>
             <li>
-              <h3>Result summaries and comparison</h3>
-              <p>Headline numbers for each run in the tree and the Runs table, and Tables › Summary. A comparison table lists the parameters that differ between runs; copy it or save it as CSV.</p>
+              <h3>Field energy and run comparison</h3>
+              <p>Open Summary to compare the saved field-energy curve with the stopping threshold. Switch between timesteps and physical time, or select a port. Export parameter differences between runs as CSV.</p>
             </li>
             <li>
               <h3>2D and 3D field maps</h3>
@@ -158,7 +166,15 @@
             </li>
             <li>
               <h3>Desktop app</h3>
-              <p>For macOS and Windows, in English or Turkish (General settings › Language, native menus included, with a Decimal separator setting), with Save As, and a question before closing unsaved work. First start installs Python and openEMS for your user account; projects live in Documents/Fairbeam, and updates are offered in the app.</p>
+              <p>Work in English or Turkish and choose a decimal separator. On first launch, Fairbeam installs Python and openEMS for your account. If the managed run server exits unexpectedly, the desktop app restarts it in the same workspace.</p>
+            </li>
+            <li>
+              <h3>AI assistants (MCP)</h3>
+              <p>Ask a connected assistant to draw the model, check port locations and estimate memory and solver time before a run. <a href="docs/cli.html#ai-assistants-fairbeam-mcp">Connect an assistant</a></p>
+            </li>
+            <li>
+              <h3>Compare a paper with a model</h3>
+              <p>The optional research skills help an assistant extract dimensions from a paper and compare reported results with a simulation. Review assumptions and discrepancies before drawing conclusions. <a href="https://github.com/ismailakdag/fairbeam/tree/main/agent-skills" target="_blank" rel="noopener noreferrer">Experimental research skills<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a></p>
             </li>
           </ul>
         </section>
@@ -179,6 +195,12 @@
 
         <section aria-labelledby="files">
           <h2 id="files">The files, as they come out</h2>
+          <p>Fairbeam records a format version in every project, design and result file.</p>
+          <ul>
+            <li><strong>Portable .fb project</strong> <code>fairbeam.document/1</code></li>
+            <li><strong>Parametric design</strong> <code>fairbeam.design/1</code></li>
+            <li><strong>Run results</strong> <code>fairbeam.project/1</code></li>
+          </ul>
           <div class="artifacts">
             <figure class="artifact sheet">
               <img src="media/patch-antenna_A3.svg" width="420" height="297" loading="lazy" decoding="async"
@@ -302,8 +324,12 @@
           <h2 id="status">What to expect</h2>
           <dl class="status-list">
             <div>
-              <dt>Development preview</dt>
-              <dd>The designer, the solver pipeline and the results work end to end. The file formats are versioned (<code>fairbeam.document/1</code> for portable .fb projects, <code>fairbeam.design/1</code> for designs, <code>fairbeam.project/1</code> for results); breaking changes bump the version.</dd>
+              <dt>Windows and macOS</dt>
+              <dd><span>The Mac app is signed and notarized. Its solver requires Apple silicon and macOS 27 or later.</span> The Windows 10/11 x64 installer is unsigned. Keep protection enabled if Windows blocks a file. <a href="docs/windows.html#smart-app-control-and-blocked-runtime-files">Windows setup and blocked files</a></dd>
+            </div>
+            <div>
+              <dt>Linux preview <span data-i18n="off">· Ubuntu 24.04 LTS x86_64</span></dt>
+              <dd><span data-i18n="off">0.9.1-preview.1 ·</span> This AppImage runs openEMS on the CPU. Test with a copy of your project and download updates manually. <a href="docs/linux.html#try-the-linux-preview">Linux setup and checksums</a></dd>
             </div>
             <div>
               <dt>VBA macro export not yet validated</dt>
@@ -316,10 +342,6 @@
             <div>
               <dt>Wilkinson output match: open question</dt>
               <dd>The 100 Ω Wilkinson example has output match and isolation below the analytical expectation. Tested resistor fixtures agree within 0.1%; the remaining layout and mesh discrepancy needs further investigation.</dd>
-            </div>
-            <div>
-              <dt>Windows installer not code-signed, macOS 27+</dt>
-              <dd>The managed macOS solver requires macOS 27+ on Apple silicon. Windows installers are not code-signed and may trigger SmartScreen. Linux currently uses a source setup with compatible openEMS and CSXCAD versions; see the <a href="docs/linux.html#tested-configuration-and-limits">tested configuration and limits</a>. The macOS app is signed with a Developer ID and notarized by Apple.</dd>
             </div>
             <div>
               <dt>Licenses</dt>

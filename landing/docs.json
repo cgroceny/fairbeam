@@ -23,7 +23,7 @@
         {"source": "docs/DESIGNER.md", "slug": "designer", "title": "The designer", "description": "The visual workspace: modeling, checks, simulation settings, the mesh, running and reading results, design files, and importing VBA macros and PCB artwork.", "titleTr": "Tasarımcı"},
         {"source": "docs/FB-DOCUMENT.md", "slug": "project-files", "title": "Project files (.fb)", "description": "Save, open, share and recover portable .fb projects and their adjacent results folder.", "titleTr": "Proje dosyaları (.fb)"},
         {"source": "docs/APPEARANCE.md", "slug": "appearance", "title": "Appearance", "description": "Coordinated themes, interface and chart fonts, palettes and custom colors under General settings › Appearance.", "titleTr": "Görünüm"},
-        {"source": "examples/designs/README.md", "slug": "example-designs", "title": "Example designs", "description": "Five 867 MHz antennas as designer files, with their parameters, results and how to scale them.", "titleTr": "Örnek tasarımlar"}
+        {"source": "examples/designs/README.md", "slug": "example-designs", "title": "Example designs", "description": "Explore five 867 MHz antennas and two HF dipoles, then adapt a copy to your own frequency.", "titleTr": "Örnek tasarımlar"}
       ]
     },
     {
@@ -64,8 +64,8 @@
       "titleTr": "Kaynaktan kurulum",
       "pages": [
         {"source": "docs/FROM-SOURCE.md", "slug": "from-source", "title": "Running from source", "description": "Building openEMS and installing Fairbeam from the repository on macOS, a first run and the test suite.", "titleTr": "Kaynaktan çalıştırma"},
-        {"source": "docs/WINDOWS.md", "slug": "windows", "title": "Fairbeam on Windows", "description": "Running simulations locally on Windows 10 and 11: openEMS, the Python package, the run server and the viewer.", "titleTr": "Windows'ta Fairbeam"},
-        {"source": "docs/LINUX.md", "slug": "linux", "title": "Fairbeam on Linux", "description": "The CPU solver, the run server and the viewer in a local browser on Linux, set up from source.", "titleTr": "Linux'ta Fairbeam"}
+        {"source": "docs/WINDOWS.md", "slug": "windows", "title": "Fairbeam on Windows", "description": "Install Fairbeam on Windows 10 or 11 and troubleshoot blocked files and runtime setup.", "titleTr": "Windows'ta Fairbeam"},
+        {"source": "docs/LINUX.md", "slug": "linux", "title": "Fairbeam on Linux", "description": "Verify and run the Ubuntu AppImage preview with the CPU solver, or build from source.", "titleTr": "Linux'ta Fairbeam"}
       ]
     },
     {

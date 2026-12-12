@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Fairbeam: antenna simulation with openEMS</title>
-  <meta name="description" content="Design and simulate antennas with openEMS; optional GPU runtimes and preview fabrication exports are available.">
+  <meta name="description" content="Model antennas and arrays in 3D with Fairbeam, a free, open-source desktop app. Simulate with openEMS or explore 21 examples in your browser.">
   <meta property="og:title" content="Fairbeam: antenna simulation with openEMS">
-  <meta property="og:description" content="Design and simulate antennas with openEMS; optional GPU runtimes and preview fabrication exports are available.">
+  <meta property="og:description" content="Model antennas and arrays in 3D with Fairbeam, a free, open-source desktop app. Simulate with openEMS or explore 21 examples in your browser.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://fairbeam.org/">
   <meta property="og:image" content="https://fairbeam.org/media/fairbeam-promo-poster.jpg">
@@ -67,15 +67,34 @@
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="film-top" id="film" aria-label="Fairbeam in fifty seconds">
-      <div class="shell">
-        <figure>
+    <section class="film-top" id="top" aria-labelledby="hero-title">
+      <div class="shell intro">
+        <div class="intro-copy">
+          <h1 id="hero-title">Design antennas. See the fields.</h1>
+          <p class="lede">Model antennas, arrays and microstrip circuits in 3D. Run openEMS locally and inspect S-parameters, far fields and currents alongside your model.</p>
+          <div class="actions">
+            <a class="button" href="#download">Download Fairbeam</a>
+            <a class="button ghost" href="app/">Open the demo</a>
+          </div>
+          <p class="intro-platforms">Free and open source for Windows and macOS. Linux is in preview.</p>
+          <div class="project-stats">
+            <a href="https://github.com/ismailakdag/fairbeam/stargazers" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.4 7.1 1-5.1 5 .9 7.1-6-3.4-6 3.4.9-7.1-5.1-5 7.1-1Z"/></svg>
+              <strong>46</strong> <span>GitHub stars</span><span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span>
+            </a>
+            <a href="#project-counts" title="How we count downloads">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+              <strong>≈900</strong> <span>downloads</span>
+            </a>
+          </div>
+        </div>
+        <figure id="film">
           <div class="film-frame">
-            <video controls playsinline preload="metadata" poster="media/fairbeam-promo-poster.jpg" width="1920" height="1080">
+            <video aria-label="Fairbeam in fifty seconds" controls playsinline preload="metadata" poster="media/fairbeam-promo-poster.jpg" width="1920" height="1080">
               <source src="media/fairbeam-promo.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption>A 50-second introduction to Fairbeam.</figcaption>
+          <figcaption><span>A 50-second introduction to Fairbeam.</span> <a href="#highlights">What’s new in 0.9.0</a></figcaption>
         </figure>
       </div>
     </section>
@@ -87,17 +106,16 @@
         <div class="array-hud" id="array-hud"></div>
       </div>
 
-      <section class="hero" id="top" aria-labelledby="hero-title">
-        <div class="shell hero-inner">
+      <section class="hero" id="highlights" aria-labelledby="highlights-title">
+        <div class="shell">
           <div class="hero-copy">
-            <p class="eyebrow">Antenna simulation workbench · openEMS FDTD</p>
-            <h1 id="hero-title">Design antennas. See the fields.</h1>
-            <p class="lede">Fairbeam is a free, open-source desktop app for antennas, microstrip circuits and arrays. Model them in a parametric 3D designer, simulate with the openEMS FDTD solver on the CPU or the GPU, and read S-parameters, far fields and surface currents next to the model.</p>
-            <div class="actions">
-              <a class="button" href="#download">Download Fairbeam</a>
-              <a class="button ghost" href="app/">Open the demo</a>
-            </div>
-            <p class="fineprint">For macOS (Apple silicon) and Windows. The browser demo opens 21 simulated example projects, read-only.</p>
+            <h2 id="highlights-title">New in Fairbeam 0.9.0</h2>
+            <ul class="release-changes">
+              <li><strong>Choose a starting design.</strong> <span>Use the antenna calculator to size a folded dipole, a quarter-wave vertical or a three-element Yagi.</span></li>
+              <li><strong>Reuse parts.</strong> <span>Move solids between designs and review parameter and material conflicts before importing.</span></li>
+              <li><strong>Follow a run.</strong> <span>Track optimizer progress in real time. After a run, compare field energy with the stopping threshold.</span></li>
+            </ul>
+            <p><a href="https://github.com/ismailakdag/fairbeam-releases/releases/tag/v0.9.0" target="_blank" rel="noopener noreferrer">Read the release notes<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a></p>
           </div>
         </div>
         <p class="scroll-cue" aria-hidden="true">Scroll through the patch model and its recorded simulation results.</p>
@@ -257,9 +275,9 @@
     <section class="section section-alt" id="download" aria-labelledby="download-title">
       <div class="shell download" id="install">
         <div class="download-intro">
-          <p class="eyebrow">Download</p>
-          <h2 id="download-title">Download Fairbeam</h2>
-          <p class="section-lede">Free for macOS and Windows. First-time setup downloads Python, openEMS and dependencies for your user account without admin rights. Estimated download: about 120–155 MB; installed size is larger. Setup and updates need internet access.</p>
+          <h2 id="download-title">Download Fairbeam 0.9.0</h2>
+          <p class="section-lede">On Windows and macOS, first launch downloads about 120–155 MB for Python, openEMS and dependencies. Setup runs without admin rights. You need internet access for setup and updates.</p>
+          <p class="dl-guide"><a href="app/">The browser demo</a> opens 21 simulated example projects in read-only mode.</p>
           <p class="dl-guide">New here? <a href="docs/getting-started.html">Read the getting-started guide</a>: install the app, create a patch antenna, run it and inspect the results.</p>
         </div>
         <div class="download-files">
@@ -277,10 +295,15 @@
           </div>
           <ul class="dl-notes">
             <li>The macOS app is signed with a Developer ID and notarized by Apple.</li>
-            <li>The Windows installer is not code-signed. If SmartScreen warns, choose More info › Run anyway.</li>
+            <li>The Windows installer is unsigned. <a href="docs/windows.html#smart-app-control-and-blocked-runtime-files">Check what Windows blocked</a>.</li>
             <li>Checksums are in <a href="https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.0/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a>. Every version is on the <a href="https://github.com/ismailakdag/fairbeam-releases/releases" target="_blank" rel="noopener noreferrer">releases page<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a>. Later versions are offered in the app.</li>
-            <li>Linux: no installer yet. <a href="docs/linux.html">Run Fairbeam from the repository</a>. To build it from source, see <a href="docs/from-source.html">Running Fairbeam from source</a>.</li>
           </ul>
+          <div class="linux-preview">
+            <h3><span>Linux preview</span> <span>0.9.1-preview.1</span></h3>
+            <p>Ubuntu 24.04 LTS · x86_64 · AppImage · 88 MB</p>
+            <p>CPU only. Update manually and use copies of your projects.</p>
+            <p class="preview-links"><a href="https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.1-preview.1/fairbeam_0.9.1-preview.1_linux-x64.AppImage" target="_blank" rel="noopener noreferrer">Download AppImage<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a> <a href="docs/linux.html">Linux setup</a> <a href="https://github.com/ismailakdag/fairbeam-releases/releases/download/v0.9.1-preview.1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a></p>
+          </div>
         </div>
       </div>
     </section>
@@ -288,6 +311,11 @@
       <div class="shell about-copy">
         <h2 id="about-title">About Fairbeam</h2>
         <p>Fairbeam is an independent open-source project for engineers, researchers and students working with antennas and RF circuits. It brings modeling, openEMS simulation and documented results into one workspace.</p>
+        <div id="project-counts" tabindex="-1">
+          <h3>How we count downloads</h3>
+          <p>On December 12, 2026, GitHub reported 999 Windows and macOS installer downloads across 17 stable releases. We subtracted 51 known test downloads and rounded down to about 900. Updates, repeat downloads and unrecorded tests may be included.</p>
+          <p><span>The star count comes from the same date.</span> <a href="https://github.com/ismailakdag/fairbeam-releases/releases" target="_blank" rel="noopener noreferrer">View releases on GitHub<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a></p>
+        </div>
         <p><span>Maintained by</span> <a href="https://akdag.dev" target="_blank" rel="author noopener noreferrer">İsmail Akdağ<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a><span>, with contributions from</span> <a href="https://github.com/cgroceny" target="_blank" rel="noopener noreferrer">Cem Göçen<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a> <span>and the open-source community.</span> <a href="https://github.com/ismailakdag/fairbeam#credits" target="_blank" rel="noopener noreferrer">Project credits<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a>.</p>
         <p><span>Contact:</span> <a href="mailto:ismail@fairbeam.org">ismail@fairbeam.org</a> · <a href="https://github.com/ismailakdag/fairbeam-releases/issues/new/choose" target="_blank" rel="noopener noreferrer">Report a problem<span class="visually-hidden" data-i18n="on"> (opens in a new tab)</span></a></p>
       </div>
