@@ -1,0 +1,189 @@
+{
+  "source_revision": "08e15ff532a7f4cfd1d4e7164ec262f5187bf30e",
+  "patch_sha256": "94f04f16a13c350553ba7c27eaa62fd4a27d48324f7c5da1db274c7798e106ac",
+  "files": {
+    "Common/operator_base.cpp": {
+      "base_lf_sha256": "47789cdf5879f8f9f42639071358fe16b41b0a7fef2e2e929065d3f07c5da5fa",
+      "patched_sha256": "bde200364b1170d8addcc35c742072345aa5579aefedd6f0b3b8c0cb7c8d517e"
+    },
+    "Common/operator_base.h": {
+      "base_lf_sha256": "61c59c14164db7afa170b9a1c5a7bac65b59b1fcfa89aef8d3fbacfa8979ac32",
+      "patched_sha256": "b0087886b533eb7315a1e14401dfc3231c993a73c5fd47665bf509d3c053f2f6"
+    },
+    "FDTD/CMakeLists.txt": {
+      "base_lf_sha256": "6ec6d9a50df4911ca8b9c1dc39db13da10088cce2ca054d538b2335a36b60de5",
+      "patched_sha256": "ee05b551d329cc15551b003990eae18eb6e6ff00d408d173c15d620f9fa1e72b"
+    },
+    "FDTD/cuda/cuda_ext_exterior_port.cu": {
+      "base_lf_sha256": null,
+      "patched_sha256": "c2efadaf3ba49cb2bde24ae25863f929acb2654466ebe8e780fdc0172e0bc980"
+    },
+    "FDTD/cuda/cuda_ext_lorentzmaterial.cu": {
+      "base_lf_sha256": "f14f885ec050d02d8a047b8e116ef514e46a5fada29ec81f84a1f88d3e843a96",
+      "patched_sha256": "e5cbd5aed4c4f4c194d6829b51f63de90c31fb5638da083b09838f4a18c15176",
+      "crlf": true
+    },
+    "FDTD/cuda/cuda_ext_passive_modal.cu": {
+      "base_lf_sha256": null,
+      "patched_sha256": "00df824689645359c45c9cdc43e7241d367c27b44356f20dd0dffd1885877240"
+    },
+    "FDTD/cuda/cuda_internal.h": {
+      "base_lf_sha256": "244ec678766e5c33566ae69f1ac6e6928c6d9da309792dc161f0b2ee9739017a",
+      "patched_sha256": "dc9ead4bfa6a8e4b146031369c8dcd5b5c6ff23471c06033be6591ecba43c9fb"
+    },
+    "FDTD/cuda/gpu_backend_cuda.cu": {
+      "base_lf_sha256": "ccb7e492c5102c8a58821e734f3f1e51cccc24565fa19e3ee2bbfe696684db0e",
+      "patched_sha256": "94d5c31395ae3a61a852a1594d9a761f2836bad56537da6528846833b4c4e9ca"
+    },
+    "FDTD/engine.cpp": {
+      "base_lf_sha256": "0b1a8b7862740368770e44c22a22f4f1b5495d4d84504213d2eafc64c46e0fc2",
+      "patched_sha256": "419f51cd517083e27cc41b3128ef0394844016c253f150ab0cf5b142c12153d1"
+    },
+    "FDTD/engine.h": {
+      "base_lf_sha256": "ce413524b81f928f584fc41445f5807b7be5cc70f2e4bc1a0de132a5fd4144e6",
+      "patched_sha256": "7e6a8c7b65e1af2ae8ee0b7b9bf65852524b86fef7c3774bb0a43c3c86ef45e8"
+    },
+    "FDTD/engine_gpu.cpp": {
+      "base_lf_sha256": "018a833fe18250894a31b3acd750ca5697b6aaa26a0bdab6427f96c53c5ffcc6",
+      "patched_sha256": "ed007e82f27dbe3095bdfb951147e28d8c245e832ac03c20596a52c0ae543e59"
+    },
+    "FDTD/engine_interface_fdtd.cpp": {
+      "base_lf_sha256": "1b772d8507c3430d2e5d874b1c72154cd50da89c4ab653e16797efa17314f350",
+      "patched_sha256": "e48fffcbc3c89d7d7d9e34b29424cd65a84da157aa25ff2055c38d8172e71fc2",
+      "crlf_lines": [
+        372,
+        373,
+        413,
+        421,
+        461,
+        465
+      ]
+    },
+    "FDTD/engine_multithread.cpp": {
+      "base_lf_sha256": "e5a19cc82303ceb82b47c9a016f1106f13079ea2e61e902e21b10a2a3292b50c",
+      "patched_sha256": "31675c8e264e40c5e552a1f5ef7e09321be2e4577181847b9266b68a1c17356f"
+    },
+    "FDTD/engine_multithread.h": {
+      "base_lf_sha256": "448f0d6b10e8516b12ee79e8565ea6ad213f086b8af30a3ec04da536347ed2f7",
+      "patched_sha256": "c8a597cb83f913b116de9506a21776e2369776be5af39004d59ab0bd8ef81d00"
+    },
+    "FDTD/extensions/boundary_flux_trace.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "e6883f11b4c0c4613ad1227ec7468946a17f00116b5e39de1dc4c97b56f000c7"
+    },
+    "FDTD/extensions/engine_ext_dispersive.cpp": {
+      "base_lf_sha256": "e69998eaf695690a19e173a7b5f63a8c10572e5e7a48b6270375955a50bcf105",
+      "patched_sha256": "f08710ff121efbe58c4b827c922f64b8e05e80134d54035540dc457ef87f14f7"
+    },
+    "FDTD/extensions/engine_ext_dispersive.h": {
+      "base_lf_sha256": "db635cc98b763886dbe2658f8bb1d8dd66e33151b6cc7b5884fd5e427f6bbde7",
+      "patched_sha256": "bba9757dbb939ed45730f0221ac529fb2dad5eeeec4d12f9b7bfcee8cffe4dc2"
+    },
+    "FDTD/extensions/engine_ext_lorentzmaterial.cpp": {
+      "base_lf_sha256": "836cd538d0d56df542e89699be2c77e8f913bb0ab55ac4905a01c5bcfa2d0861",
+      "patched_sha256": "994414a2b1df7c86d88d1f0b7241b52b680653605528214c480649eb27540c80"
+    },
+    "FDTD/extensions/engine_ext_lorentzmaterial.h": {
+      "base_lf_sha256": "aaac1bfc64082908036b0cd3659b55ba49d465c86dd3cc7df26ecb67390076f3",
+      "patched_sha256": "1be60c2af0e0962cd5a2cb5bef931cb066309a2f06c305c041cbefcec375c383"
+    },
+    "FDTD/extensions/engine_extension.h": {
+      "base_lf_sha256": "8a98a9799bbba1081282614e1a09e3c8d357859db9541a52eee83cd79ea4c25b",
+      "patched_sha256": "d7ef201874bc6c22018dfc0297882a7179646b82ecddca500e08bb39e961df2f"
+    },
+    "FDTD/extensions/experimental_ade_volume_average.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "ff9293974415f8c8f49ec079a90660f2e64be401d3c8e269b2c4280293d32726"
+    },
+    "FDTD/extensions/experimental_aligned_plane_lookup.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "aa97c4ae79bcb74e6313be8306c5ce9b921bb440f478a17c939b9af83d5fdac7"
+    },
+    "FDTD/extensions/experimental_cut_dispersion.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "0fadb37607a5fbd27436fd212c648debda93d646bdeb387aaa75f82496c84fd1"
+    },
+    "FDTD/extensions/experimental_electric_corner.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "34ca314674f8dc860733ad272fe80e466c4518178990d4eea29267aaa7741bae",
+      "crlf": true
+    },
+    "FDTD/extensions/experimental_ideal_pec_constraints.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "5b5ab6fc201aec0c02d442f07157fe9be662154bc3bdc3aac40c3e6a40e5ef46"
+    },
+    "FDTD/extensions/experimental_ring_line_geometry.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "36dcbbf93c4eb171fcb4ca7b25fef244419f9a01054260d4499f8bca8df0a148"
+    },
+    "FDTD/extensions/operator_ext_conductingsheet.cpp": {
+      "base_lf_sha256": "1a557d02e2dbf3ced5245814e51a38b90353683abc21e6cf2d1d547f2361b4dd",
+      "patched_sha256": "291d3ba187c7e0da5335ce773f2525c7cfdba261d8e5236fe2df27acc564c7e1"
+    },
+    "FDTD/extensions/operator_ext_conductingsheet.h": {
+      "base_lf_sha256": "a2e7b55a1c66872bf7e2d44d9ed4694bd975d561b7ca8b5eca3da53ee241d503",
+      "patched_sha256": "fc3a1a779ae1a94db5ad5f107eac0130b2454ed4cf1b5ab297238ec320f72721"
+    },
+    "FDTD/extensions/operator_ext_exterior_port.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "a851bbe36694c6b5b99c485c55e69a16520f36a7f1d53c1d0aac0bc2829daf01"
+    },
+    "FDTD/extensions/operator_ext_lorentzmaterial.cpp": {
+      "base_lf_sha256": "8c643fc1f6cbf01340fe4f5be1e47acb1effc40fde56fdec2e8f4cca04c89b10",
+      "patched_sha256": "f3837a2c4f01f3f689eee1c07df7ba93f27583f5e62a5680ab486d86f8907327"
+    },
+    "FDTD/extensions/operator_ext_lorentzmaterial.h": {
+      "base_lf_sha256": "036a195d23e56190c8a07e8b113aa383d1399b52efdf15c72050d0996c3e2f54",
+      "patched_sha256": "04be0e19989070b698b94e4e31e301c363cdba184fa1b159a2e39aa60b130c9d"
+    },
+    "FDTD/extensions/operator_ext_mixed_trace.inc": {
+      "base_lf_sha256": null,
+      "patched_sha256": "3be076800fa8cadfcdccc5061427aa2e3cd96f96c5efd611ad0a9a3dad87c3a2"
+    },
+    "FDTD/extensions/operator_ext_modal_filter.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "b7db07c5f6f21456d962afa85ea6d68c1a101b4ea1c4890d70d92ec972bf608e"
+    },
+    "FDTD/extensions/operator_ext_volume_geometry.inc": {
+      "base_lf_sha256": null,
+      "patched_sha256": "076a312377117d43add76d9ab4ab97fa3c547affd8923cc5bf6e0373f41eb462"
+    },
+    "FDTD/extensions/operator_ext_volume_impedance.inc": {
+      "base_lf_sha256": null,
+      "patched_sha256": "fe4a279308a0152b47a1f94d3c56aa7c8dbc18079d6b48c633ed7ab37c0de865",
+      "crlf": true
+    },
+    "FDTD/extensions/operator_ext_volume_surface.inc": {
+      "base_lf_sha256": null,
+      "patched_sha256": "9504e97d16a6f4ba9573113b60dbc186a6b329a3d294561b933c332a71f5aab8"
+    },
+    "FDTD/extensions/volume_surface_admittance.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "c90664ef5fdfb8c93cbfce2c361d8660df7fedb526c68040d3fbe3469e8a18bf"
+    },
+    "FDTD/extensions/volume_surface_geometry.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "34f3f9e9c14dd50e14405175511279f257b88eda760bb247abbde9266945c6b1"
+    },
+    "FDTD/extensions/volume_surface_impedance.h": {
+      "base_lf_sha256": null,
+      "patched_sha256": "ab10c4a9ed6c881e1faa30c79545db4b7ff74712e3d06c357fb5520fe09720bb"
+    },
+    "FDTD/gpu_backend.h": {
+      "base_lf_sha256": "c9dd1f4853210bb199c35136ba4dc71e59864adf287b3f36353a66f5f9fa7623",
+      "patched_sha256": "f8baa35af92e8bca767a103e65c0f763c860b3402c35f7fa16b5edceeb168571"
+    },
+    "FDTD/operator.cpp": {
+      "base_lf_sha256": "c08eebdda733150773ec45d7a54c8e648afa0f123bc7bcfdc305c1084e72c6af",
+      "patched_sha256": "df13ece27afb3421e9d17d2ac0b442372a20eee062bfb1e100bd1c0cd819711d"
+    },
+    "FDTD/operator.h": {
+      "base_lf_sha256": "d32929bd070cbdbe630c548db0a60a5bb77ba6ba9d9a5b8fd4975460ab53d0aa",
+      "patched_sha256": "544f4f25447c62138ad001067ff54ec8bf1522129ad5915eaa05c6abba65a5d2"
+    },
+    "openems.cpp": {
+      "base_lf_sha256": "0884d12b7b7265b8f1187064abc4c7378d43df1197f70d65dd1706f6effa6a67",
+      "patched_sha256": "10a586fe8c17fc4af1f7646482772111bb6d79fffc09c50c49258ea348c0302d"
+    }
+  }
+}

@@ -49,6 +49,7 @@ the separately opted-in Elmer integration.
 | [Arrays](ARRAYS.md) | Embedded element patterns, normalization, beam steering, the 2Ã—1 and 4Ã—1 arrays |
 | [Drawings, figures, package, fabrication](EXPORTS.md) | Technical drawings, publication figures, the export package, the PDF report, Gerber/Excellon/DXF |
 | [GPU engine](GPU.md) | The optional GPU build of openEMS (Metal on Apple silicon, CUDA on Windows) and measured timings |
+| [Paired CPW feed](../scripts/native-cpw/README.md) | Experimental Windows CUDA source patch and Python setup for an exterior coplanar launch |
 | [Desktop app](DESKTOP.md) | The Tauri app: managed runtime (uv, CPython, openEMS), workspace, shell, packaging |
 | [Releases and updates](RELEASES.md) | Public release repository, updater key, publishing installers (macOS signing and notarization) and the macOS openEMS pack, what each version added |
 | [Fairbeam on Windows](WINDOWS.md) | Running simulations locally on Windows 10/11: openEMS, the Python package, the run server and the viewer |

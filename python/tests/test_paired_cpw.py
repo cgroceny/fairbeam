@@ -1,0 +1,62 @@
+"""Reciprocal corner plans and exterior-port spectral provenance."""
+import csv
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+
+from fairbeam import Simulation
+from fairbeam.paired_cpw import _check_setup, _paired_rows, _response
+
+
+class PairedCPWTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.directory = Path(scratch.name)
+
+    def test_requires_reciprocal_pairs(self):
+        electric = self.directory / "electric.txt"
+        magnetic = self.directory / "magnetic.txt"
+        electric.write_text("direction i j k scale expected_C_F\n0 3 0 3 0.7071067811865475 1e-15\n")
+        magnetic.write_text("direction i j k scale expected_L_H\n2 3 0 3 1.4142135623730951 1e-10\n")
+        self.assertEqual(_paired_rows(electric, magnetic, 1), 1)
+        magnetic.write_text("direction i j k scale expected_L_H\n2 3 1 3 1.4142135623730951 1e-10\n")
+        with self.assertRaisesRegex(ValueError, "Incomplete reciprocal"):
+            _paired_rows(electric, magnetic, 1)
+
+    def test_stock_runtime_cannot_silently_accept_backend(self):
+        with self.assertRaisesRegex(RuntimeError, "assemble the declared CUDA CPW port"):
+            _check_setup("stock openEMS", {"engine": "gpu"}, 12, 1, 4, 2, 1e-14)
+        sim = Simulation(2e9, 6e9)
+        with self.assertRaisesRegex(ValueError, "one lower Cartesian"):
+            sim.run_paired_cpw(self.directory / "new", axis="-y", profile=None, electric_plan=None,
+                               magnetic_plan=None, mode_bank=None, steps=5, timestep_s=1.e-14,
+                               native_sha256="0" * 64)
+        self.assertFalse((self.directory / "new").exists())
+
+    def test_response_uses_real_reference_and_checks_clock(self):
+        f = np.array([2e9, 3e9])
+        keys = np.array([[0, 1, 0, 1]])
+        mode = (f, np.array([60., 60.]), keys, np.ones((2, 1)), np.ones((2, 1)))
+        steps, dt = 10, 1.e-12
+        meta = dict(schema_version="1.0.0", read_only=True, complete_declared_horizon=True,
+                    steps=steps, timestep_s=dt, voltage_clock="(n+1)dt", current_clock="(n+1/2)dt",
+                    current_sign="positive into computational domain", boundary_operator="projected-mur-v2")
+        path = self.directory / "exterior_port_v26_spectra_metadata.json"
+        path.write_text(json.dumps(meta))
+        spectrum = self.directory / "exterior_port_v26_spectra.csv"
+        with spectrum.open("w", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(("frequency_hz", "direction", "i", "j", "k", "voltage_re", "voltage_im",
+                             "current_re", "current_im"))
+            for hz in f:
+                writer.writerow((hz, *keys[0], 1, .1, .8, .2))
+        z_in = 60 * (1 + .1j) / (.8 + .2j)
+        np.testing.assert_allclose(_response(self.directory, mode, 50, dt, steps), (z_in - 50) / (z_in + 50))
+        meta["current_clock"] = "(n+1)dt"
+        path.write_text(json.dumps(meta))
+        with self.assertRaisesRegex(RuntimeError, "unexpected clock"):
+            _response(self.directory, mode, 50, dt, steps)

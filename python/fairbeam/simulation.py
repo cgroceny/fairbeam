@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from functools import wraps
 
 import numpy as np
 from CSXCAD import ContinuousStructure
@@ -18,6 +19,16 @@ from .excitation import dgauss_duration_s, dgauss_expression
 from .wgport import _FilledRectWGPort, probe_power_factor
 
 BOUNDARY_NAMES = ("x-", "x+", "y-", "y+", "z-", "z+")
+_NATIVE_RUN_LOCK = threading.RLock()
+
+
+def _serialized_native_run(run):
+    """Protect process-wide native environment, cwd and output capture."""
+    @wraps(run)
+    def wrapped(*args, **kwargs):
+        with _NATIVE_RUN_LOCK:
+            return run(*args, **kwargs)
+    return wrapped
 
 # Efficiency over the band (Simulation._band_efficiency): the angular grid of its NF2FF transform
 # (degrees; Prad does not depend on it, see there) and its result file next to the pattern's
@@ -676,6 +687,17 @@ class Simulation:
 
     # ------------------------------------------------------------------ run
 
+    def run_paired_cpw(self, output, *, axis, profile, electric_plan, magnetic_plan, mode_bank,
+                       timestep_s, steps, native_sha256, reference_ohm=50.0, threads=0,
+                       echo=True, setup_only=False):
+        """Run a single experimental exterior CPW port, returning its complex one-port response."""
+        from .paired_cpw import run_paired_cpw
+        return run_paired_cpw(self, output, axis=axis, profile=profile, electric_plan=electric_plan,
+                              magnetic_plan=magnetic_plan, mode_bank=mode_bank, timestep_s=timestep_s,
+                              steps=steps, native_sha256=native_sha256, reference_ohm=reference_ohm,
+                              threads=threads, echo=echo, setup_only=setup_only)
+
+    @_serialized_native_run
     def run(self, sim_path: str, threads: int = 0, echo: bool = True, engine: str = "cpu",
             exact: bool | None = None, *, on_output_line=None, **openems_kw) -> dict:
         """Run openEMS.
