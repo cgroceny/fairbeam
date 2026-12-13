@@ -163,7 +163,11 @@ def _check_setup(log, stats, rows, axis, entries, points, timestep, steps=None):
         rf"(?m)^EXPERIMENTAL_EXTERIOR_PORT_V1:[^\n]*axis={axis}; edges={entries};",
         rf"(?m)^PORT_REACTION_OBSERVER_V26:[^\n]*frequencies={points};",
         r"(?m)^EXPERIMENTAL_EXTERIOR_MUR_V2:",
+        r"(?m)^Create FDTD engine \(GPU, backend: CUDA",
+        r"(?m)^Engine_GPU: all extensions run on the device",
     )
+    if steps is not None:
+        expected += (r"(?m)^EXTERIOR_PORT_V1_CUDA:", r"(?m)^EXTERIOR_MUR_V2_CUDA:")
     if stats.get("engine") != "gpu" or any(re.search(pattern, log) is None for pattern in expected):
         raise RuntimeError("The native solver did not assemble the declared CUDA CPW port")
     if stats.get("timesteps") not in ((steps,) if steps is not None else (None, 0)):
@@ -243,6 +247,8 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
     rows = _paired_rows(*paths[1:3], normal)
     mode = _load_modes(paths[3], normal)
     f = mode[0]
+    if f.size * len(mode[2]) > 16_000_000:
+        raise ValueError("Native CPW observer limit is 16,000,000 frequency-edge pairs")
     if f[-1] * timestep_s >= .5 or not (sim.f_min <= f[0] <= f[-1] <= sim.f_max):
         raise ValueError("CPW mode frequencies must be inside the design band and below Nyquist")
     digest = _native_digest(native_sha256)
@@ -272,6 +278,10 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
             (output / (folder + ".log")).write_text(text, encoding="utf-8")
         horizon = None if setup_only else steps
         _check_setup(text, stats, rows, normal, len(mode[2]), len(f), timestep_s, horizon)
+        entry_file = output / folder / "exterior_port_v26_entries.csv"
+        entries = np.loadtxt(entry_file, delimiter=",", skiprows=1, usecols=(0, 1, 2, 3), ndmin=2)
+        if not np.array_equal(entries, mode[2]):
+            raise ValueError("Native CPW aperture differs from the modal bank")
         return stats
 
     # openEMS changes the process working directory and reads the port
