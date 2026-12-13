@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkInstallerAssociations } from "./check-installer-associations.mjs";
+import { checkInstallerAssociations, checkUninstallerOwner } from "./check-installer-associations.mjs";
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../src-tauri/${path}`, import.meta.url)), "utf8");
 const config = JSON.parse(read("tauri.conf.json"));
@@ -22,6 +22,8 @@ assert.match(hooks, /^!include "\$\{__FILEDIR__\}\\association-lifecycle\.nsh"$/
 assert.doesNotMatch(hooks, /^\s*(?:WriteReg|DeleteReg)/m, "association writes belong only to the dispatch macros");
 const windows = JSON.parse(read("tauri.windows.conf.json"));
 assert.equal(windows.bundle.windows.nsis.installMode, "currentUser");
+assert.equal(windows.bundle.windows.nsis.installerHooks, "windows/installer-hooks.nsh");
+checkUninstallerOwner(hooks);
 checkInstallerAssociations(read("windows/association-lifecycle.nsh"), config.identifier,
   windows.bundle.windows.nsis.installMode);
 console.log(`check-installer-info: CompanyName "${bundle.publisher}", ${bundle.copyright}, .fb lifecycle policy`);

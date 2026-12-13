@@ -71,6 +71,36 @@ Var FairbeamOwnsResources
   FileClose $0
 !macroend
 
+; A reinstall to another folder can leave the previous uninstaller behind.
+; Tauri checks running processes by name and removes the shared uninstall key.
+; Refuse before either operation unless both paths written by Tauri match.
+!macro NSIS_HOOK_PREUNINSTALL
+  Push $R0
+  ; The quotes and \uninstall.exe add 16 characters. Leave room for the NUL.
+  StrLen $R0 $INSTDIR
+  IntOp $R0 $R0 + 16
+  IntCmp $R0 ${NSIS_MAX_STRLEN} fb_uninstall_refuse 0 fb_uninstall_refuse
+  ClearErrors
+  ReadRegStr $R0 SHCTX "${UNINSTKEY}" "InstallLocation"
+  IfErrors fb_uninstall_refuse
+  StrCmp $R0 '"$INSTDIR"' 0 fb_uninstall_refuse
+  ReadRegStr $R0 SHCTX "${UNINSTKEY}" "UninstallString"
+  IfErrors fb_uninstall_refuse
+  StrCmp $R0 '"$INSTDIR\uninstall.exe"' fb_uninstall_owned
+
+fb_uninstall_refuse:
+  Pop $R0
+  IfSilent fb_uninstall_stop
+  StrCmp $PassiveMode 1 fb_uninstall_stop
+  StrCmp $UpdateMode 1 fb_uninstall_stop
+  MessageBox MB_OK|MB_ICONSTOP "Fairbeam could not verify this folder. Nothing was removed. Use Settings > Apps > Installed apps only if you want to remove the registered copy. If its entry is missing or also fails, reinstall the copy you want to keep in its original folder to repair registration."
+fb_uninstall_stop:
+  SetErrorLevel 2
+  Quit
+fb_uninstall_owned:
+  Pop $R0
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} ${FileExists} "$INSTDIR\.fairbeam-resources"
     !insertmacro FairbeamRemoveResources
