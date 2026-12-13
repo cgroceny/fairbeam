@@ -37,6 +37,14 @@ class PairedCPWTests(unittest.TestCase):
                                native_sha256="0" * 64)
         self.assertFalse((self.directory / "new").exists())
 
+    def test_boundary_uses_native_integer_and_reaches_input_validation(self):
+        sim = Simulation(2e9, 6e9, boundaries=("PML_8", "PML_8", -1, "PML_8", "PML_8", "PML_8"))
+        with self.assertRaises(FileNotFoundError):
+            sim.run_paired_cpw(self.directory / "new", axis="y", profile=self.directory / "missing",
+                               electric_plan=None, magnetic_plan=None, mode_bank=None,
+                               steps=5, timestep_s=1.e-14, native_sha256="0" * 64)
+        self.assertFalse((self.directory / "new").exists())
+
     def test_response_uses_real_reference_and_checks_clock(self):
         f = np.array([2e9, 3e9])
         keys = np.array([[0, 1, 0, 1]])

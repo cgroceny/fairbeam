@@ -54,10 +54,13 @@ Paired-feed setup needs an exterior aperture mode, a matching local admittance, 
 ## Run a prepared port from Python
 
 Use a Fairbeam `Simulation` with the final mesh, finite-thickness CPW and the
-lower launch boundary set to `"-1"`. Supply the real aperture profile
+lower launch boundary set to the integer `-1`. For a +y launch the list is
+`["PML_12", "PML_12", -1, "PML_12", "PML_12", "PML_12"]`.
+Supply the real aperture profile
 (`axis,direction,i,j,k,u,h,y`), the electric and magnetic metric plans, and an NPZ
 bank containing `frequency_hz`, `u`, `h`, `power_current_ohm` and
-`entry_direction`/`entry_i`/`entry_j`/`entry_k`. The modes must come from the
+`entry_direction`/`entry_i`/`entry_j`/`entry_k`. Supply up to 401
+strictly increasing frequencies. The modes must come from the
 same discretized cross-section, with reciprocal corner metrics and the solver's
 transverse field orientation. The input coordinates are grid indices.
 

@@ -118,9 +118,9 @@ def _load_modes(file, axis):
         mode = {name: bank[name] for name in _MODE_KEYS}
     f = mode["frequency_hz"]
     z = mode["power_current_ohm"]
-    if (f.ndim != 1 or not f.size or np.iscomplexobj(f) or not np.isfinite(f).all()
+    if (f.ndim != 1 or not 1 <= f.size <= 401 or np.iscomplexobj(f) or not np.isfinite(f).all()
             or f[0] <= 0 or np.any(np.diff(f) <= 0)):
-        raise ValueError("CPW modal frequencies must be positive and strictly increasing")
+        raise ValueError("Supply 1–401 positive and strictly increasing CPW modal frequencies")
     if z.shape != f.shape or np.iscomplexobj(z) or not np.all(np.isfinite(z) & (z > 0)):
         raise ValueError("CPW modal impedances must be positive and real")
     columns = [np.asarray(mode[name]) for name in _MODE_KEYS[4:]]
@@ -235,8 +235,8 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
     if not math.isfinite(reference_ohm) or reference_ohm <= 0:
         raise ValueError("reference_ohm must be positive and finite")
     normal = _DIRECTIONS[axis]
-    if sim.boundaries[2 * normal] != "-1":
-        raise ValueError("Set the declared lower boundary to '-1' for the native exterior CPW")
+    if sim.boundaries[2 * normal] != -1:
+        raise ValueError("Set the declared lower boundary to integer -1 for the native exterior CPW")
     paths = [Path(p).resolve(strict=True) for p in (profile, electric_plan, magnetic_plan, mode_bank)]
     if any(not p.is_file() for p in paths):
         raise ValueError("Supply CPW files for the profile, corner plans, and modal bank")
