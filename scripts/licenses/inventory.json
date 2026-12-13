@@ -10055,7 +10055,7 @@
     "scripts/build-openems-linux-pack.py": "c611f28e557e6327364a8bf55bdd9c81975b0c8fc731b672e63167e440d3d0ce",
     "scripts/build-openems-macos-pack.py": "135c80fdf47445319e22d77eaf2bdb52f661af381d75a46153edd4c6bd260b20",
     "scripts/build-openems-windows-pack.py": "b88dad2edaccd7dc2c982229afaa00776e1869723cb04b701beab12157606f95",
-    "scripts/build-site.mjs": "c816c861c7da27080b8547963269fd1297849011e1f24c3db1e065c6e69c1acc",
+    "scripts/build-site.mjs": "ded9426d444601054779781938c4aeeff519a9da2652c6607637e0a52bad8c6c",
     "scripts/install-openems-macos.sh": "fdf3a790722a733e790526e1cbef84e2d95bbbb43ad75bcba228d00c9c1b61be",
     "scripts/licenses/crate-sources.json": "d190f8950bf71f8991ce84048c7af9b4b8c0774ae9a208f7f7587eaf62d19d03",
     "scripts/licenses/exceptions.json": "c99e21b13cc46239456c35603e0b0a423ec6c21ea7fb657305ed78447c089334",

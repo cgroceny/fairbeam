@@ -29,8 +29,11 @@
     ["Download AppImage", "AppImage dosyasını indirin"],
     ["Linux setup", "Linux kurulumu"],
     ["How we count downloads", "İndirmeleri nasıl sayıyoruz?"],
-    ["On December 12, 2026, GitHub reported 999 Windows and macOS installer downloads across 17 stable releases. We subtracted 51 known test downloads and rounded down to about 900. Updates, repeat downloads and unrecorded tests may be included.", "12 Aralık 2026 itibarıyla GitHub’da 17 kararlı sürüme ait Windows ve macOS kurulum dosyaları toplam 999 kez indirildi. Kayıtlı 51 test indirmesini çıkarıp sonucu aşağı yuvarladık. Yaklaşık 900 indirmeye güncellemeler, tekrar indirmeler ve kayda geçmemiş testler de dahil olabilir."],
-    ["The star count comes from the same date.", "Yıldız sayısı da aynı tarihe aittir."],
+    ["stable releases", "kararlı sürüm"],
+    ["installer downloads", "kurulum dosyası indirmesi"],
+    ["known test downloads", "kayıtlı test indirmesi"],
+    ["We count Windows and macOS installer downloads on GitHub, subtract known tests and round down to the nearest hundred. Updates, repeat downloads and unrecorded tests may be included.", "GitHub’daki Windows ve macOS kurulum dosyalarının indirme sayısından kayıtlı test indirmelerini çıkarıp sonucu en yakın alt yüzlüğe yuvarlıyoruz. Güncellemeler, tekrar indirmeler ve kayda geçmemiş testler de bu sayıya dahil olabilir."],
+    ["The date applies to downloads and GitHub stars.", "Tarih, hem indirme hem de GitHub yıldız sayısı için geçerlidir."],
     ["View releases on GitHub", "GitHub’da sürümleri görün"],
     ["Design antennas and RF circuits in Fairbeam 0.9.0, run openEMS and compare the results with your design goals.", "Fairbeam 0.9.0 ile anten ve RF devreleri tasarlayın, openEMS ile simülasyon yapın ve sonuçları tasarım hedeflerinizle karşılaştırın."],
     ["Draw solids in 3D, extrude a face or combine shapes with Boolean operations. Rotate the view in 90° steps without changing the geometry. Expand the mesh dialog to see more settings side by side.", "Katıları 3B çizin, bir yüzeyi ekstrüzyonla katıya dönüştürün veya Boole işlemleriyle şekilleri birleştirin. Geometriyi değiştirmeden görünümü 90° adımlarla döndürün. Daha fazla ayarı yan yana görmek için mesh penceresini genişletin."],
@@ -230,7 +233,6 @@
     ["Black-and-white polar chart of the patch antenna's directivity at 2.453 GHz in the xz and yz planes, with a broadside maximum of 6.79 dBi.", "Yama antenin 2,453 GHz'de xz ve yz düzlemlerindeki yönlülüğünü, dik yönde 6,79 dBi maksimumla gösteren siyah-beyaz kutupsal grafik."],
     ["S11 chart", "S11 grafiği"],
     ["f (GHz)", "f (GHz)"], ["|S11| (dB)", "|S11| (dB)"], ["Port", "Port"], ["Phase", "Faz"], ["Active |Γ|", "Etkin |Γ|"],
-    ["Port 1 driven, ports 2–4 terminated in 50 Ω", "1. port uyarılır, 2–4. portlar 50 Ω ile sonlandırılır"],
     ["All four ports fed in phase", "Dört portun tümü eş fazda beslenir"],
     ["Progressive phase −k·d·sin θ0 per element", "Eleman başına faz farkı −k·d·sin θ₀"], ["off", "kapalı"],
     ["Antenna case", "Anten modeli"], ["S11 response overlay", "S11 yanıt eğrileri"],
@@ -761,14 +763,19 @@
     }
   }
 
-  function updateRoadmapDates() {
-    document.querySelectorAll(".rm-intro time[datetime], #roadmap-board time[datetime]").forEach((element) => {
-      const date = new Date(`${element.dateTime}T12:00:00Z`);
-      if (Number.isFinite(date.valueOf())) {
-        const formatted = new Intl.DateTimeFormat(language === "tr" ? "tr-TR" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(date);
-        if (element.textContent !== formatted) element.textContent = formatted;
-      }
+  const dateSelector = ".rm-intro time[datetime], #roadmap-board time[datetime], #project-counts time[datetime]";
+  function updateDates() {
+    const dates = document.querySelectorAll(dateSelector);
+    if (!dates.length) return;
+    const formatter = new Intl.DateTimeFormat(language === "tr" ? "tr-TR" : "en-GB", {
+      day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
     });
+    for (const element of dates) {
+      const date = new Date(`${element.dateTime}T12:00:00Z`);
+      if (!Number.isFinite(date.valueOf())) continue;
+      const formatted = formatter.format(date);
+      if (element.textContent !== formatted) element.textContent = formatted;
+    }
   }
 
   function apply(nextChoice = choice, notify = true) {
@@ -786,7 +793,7 @@
     document.documentElement.lang = language;
     visit(document);
     updateMetadata();
-    updateRoadmapDates();
+    updateDates();
     const group = document.querySelector(".site-language-switch");
     group?.setAttribute("aria-label", language === "tr" ? "Site dili" : "Site language");
     for (const button of document.querySelectorAll("[data-site-language]")) {
@@ -819,10 +826,10 @@
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === "characterData") translateTextNode(record.target);
+      else if (record.attributeName === "datetime") updateDates();
       else if (record.type === "attributes") translateAttribute(record.target, record.attributeName);
       else for (const added of record.addedNodes) visit(added);
     }
-    updateRoadmapDates();
   });
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "aria-description", "title", "alt", "placeholder", "data-title"] });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "aria-description", "title", "alt", "placeholder", "data-title", "datetime"] });
 })();

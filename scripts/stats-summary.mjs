@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Release download totals and weekly install counts from Redis. See docs/TELEMETRY.md.
 import { pathToFileURL } from "node:url";
-export const RELEASES_REPO = "ismailakdag/fairbeam-releases";
+import { fetchReleases, RELEASES_REPO } from "../api/_github.js";
+export { fetchReleases, RELEASES_REPO };
 export function assetKind(name) {
   if (name === "latest.json") return "update metadata";
   if (name.endsWith(".sig") || /SHA256SUMS/i.test(name)) return "signature / checksum";
@@ -19,19 +20,6 @@ export function summarizeReleases(releases) {
     }
     return [...totals].map(([platform, downloads]) => ({ version: r.tag_name ?? r.tag, platform, downloads }));
   });
-}
-// Public REST requests: no token or gh login is needed. Fetch every page, including older releases.
-export async function fetchReleases(fetchImpl = globalThis.fetch) {
-  const releases = [];
-  for (let page = 1; ; page++) {
-    const r = await fetchImpl(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=100&page=${page}`, {
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
-    });
-    if (!r.ok) throw new Error(`GitHub releases HTTP ${r.status}`);
-    const batch = await r.json();
-    releases.push(...batch);
-    if (batch.length < 100) return releases;
-  }
 }
 // The Redis hash fairbeam:{counts}:aggregates: "week--version--os--arch" -> distinct installs of that
 // week, plus one cumulative sum of the weekly distinct installs.

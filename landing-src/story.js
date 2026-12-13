@@ -240,26 +240,17 @@ async function start() {
   const aPorts = adata.ports.map((p, n) => {
     const m = new Mesh(new CylinderGeometry(0.035, 0.035, Math.max(zTop, 0.05), 16), portMat());
     m.rotation.x = Math.PI / 2;
+    m.material.emissiveIntensity = 1.2; // all four ports stay driven throughout the scan
     const c = p.position.map((v) => v * U);
     m.userData = { c, dy: c[1] - patches[n].userData.base.c[1] };
     arr.add(m);
     return m;
   });
   const apat = patternMesh(AM.nt, AM.np, 0.88);
-  const apatAt = adata.phase_center.map((v) => v * U);
-  apat.position.set(...apatAt);
+  apat.position.set(...adata.phase_center.map((v) => v * U));
   arr.add(apat);
   const ASIZE = 2.7 / SA;
-  const dbUniform = AM.pattern(AM.steering(0)).d.slice();
-  const p1 = AM.pattern([[1, 0], [0, 0], [0, 0], [0, 0]]);
-  const dbP1 = p1.d.slice();
-  const dbMix = new Float32Array(dbUniform.length);
-  let shownKey = "";
-  function showArrayPattern(key, grid) {
-    if (key === shownKey) return;
-    shownKey = key;
-    shapePattern(apat, adata.theta, adata.phi, (i, j) => grid[i * AM.np + j], TOP, ASIZE);
-  }
+  const grid = new Float32Array(AM.nt * AM.np);
 
   // ------------------------------------------------------------------ 2D overlays: |S11|, files, array readout
   const svg = document.getElementById("story-s11");
@@ -295,19 +286,29 @@ async function start() {
   const hudBeam = document.getElementById("hud-beam"), hudDmax = document.getElementById("hud-dmax");
   const hudPh = [...hud.querySelectorAll("[data-ph]")], hudG = [...hud.querySelectorAll("[data-g]")];
   const deg = (x, d = 0) => `${x > 0.05 ? "+" : x < -0.05 ? "−" : ""}${Math.abs(x).toFixed(d)}°`;
-  let hudKey = "";
-  function setHud(key, mode, scan, res, w, gam) {
-    if (key === hudKey) return;
-    hudKey = key;
-    hudMode.textContent = mode;
-    hudScan.textContent = scan === null ? "—" : deg(scan, 1);
-    hudBeam.textContent = deg(res.beam);
-    hudDmax.textContent = `${res.dmax.toFixed(2)} dBi`;
-    w.forEach(([a, b], n) => {
-      const on = a !== 0 || b !== 0;
-      hudPh[n].textContent = on ? deg(Math.atan2(b, a) * (180 / Math.PI)) : "off";
-      hudG[n].textContent = gam[n] === null ? "50 Ω" : `${gam[n].toFixed(1)} dB`;
-    });
+  let shownScan, shownUniform, beam;
+  function updateBeam(scan, uniform) {
+    if (scan === shownScan && uniform === shownUniform) return;
+    // The introductory step and a steered scan at 0° share a pattern but have different labels.
+    if (uniform !== shownUniform) {
+      shownUniform = uniform;
+      hudMode.textContent = uniform ? "All four ports fed in phase" : "Progressive phase −k·d·sin θ0 per element";
+    }
+    if (scan !== shownScan) {
+      shownScan = scan;
+      const w = AM.steering(scan);
+      const res = AM.pattern(w, grid);
+      const gam = AM.activeGamma(w);
+      shapePattern(apat, adata.theta, adata.phi, (i, j) => grid[i * AM.np + j], TOP, ASIZE);
+      beam = res.beam;
+      hudScan.textContent = deg(scan, 1);
+      hudDmax.textContent = `${res.dmax.toFixed(2)} dBi`;
+      w.forEach(([a, b], n) => {
+        hudPh[n].textContent = deg(Math.atan2(b, a) * (180 / Math.PI));
+        hudG[n].textContent = `${gam[n].toFixed(1)} dB`;
+      });
+    }
+    hudBeam.textContent = deg(uniform ? 0 : beam);
   }
   const slider = document.getElementById("array-scan");
   const sliderOut = document.getElementById("array-scan-out");
@@ -409,7 +410,7 @@ async function start() {
     fileEls.forEach((li, i) => li.classList.toggle("on", s11on && p > 5.35 + i * 0.08));
   }
 
-  /** the array timeline, q = 0..4 */
+  /** the array timeline, q = 0..3: uniform, scroll steering, slider steering */
   function applyArray(q) {
     const mo = ease(seg(q, 0.2, 0.75)); // one patch tiles out into four
     const single = q < 0.2;
@@ -434,51 +435,18 @@ async function start() {
     apat.visible = ap > 0.001;
     apat.scale.setScalar(Math.max(ap, 0.001));
 
-    // which weighting: uniform, port 1 alone (step 1), steered by the scroll (step 2) or the slider (step 3)
-    let w, res, mode, scan = 0, key;
-    const e1 = ease(seg(q, 1.1, 1.5)) * (1 - ease(seg(q, 1.8, 2.0)));
-    if (q < 2) {
-      if (e1 <= 0) {
-        showArrayPattern("u", dbUniform);
-      } else {
-        for (let i = 0; i < dbMix.length; i++) dbMix[i] = lerp(dbUniform[i], dbP1[i], e1);
-        showArrayPattern(`m${e1.toFixed(3)}`, dbMix);
-      }
-      // port 1's own pattern is drawn over port 1
-      apat.position.y = lerp(apatAt[1], aPorts[0].userData.c[1], e1);
-      const alone = e1 > 0.5;
-      w = alone ? [[1, 0], [0, 0], [0, 0], [0, 0]] : AM.steering(0);
-      res = alone ? p1 : { beam: 0, dmax: Math.max(...dbUniform) };
-      mode = alone ? "Port 1 driven, ports 2–4 terminated in 50 Ω" : "All four ports fed in phase";
-      scan = alone ? null : 0;
-      key = alone ? "alone" : "uniform";
-    } else {
-      apat.position.y = apatAt[1];
-      scan = q < 3
-        ? 30 * Math.sin(2 * Math.PI * seg(q, 2.05, 2.95))
-        : lerp(0, Number(slider?.value ?? 25), ease(seg(q, 3.0, 3.3)));
-      scan = Math.round(scan * 4) / 4;
-      w = AM.steering(scan);
-      res = AM.pattern(w);
-      showArrayPattern(`s${scan}`, res.d);
-      mode = "Progressive phase −k·d·sin θ0 per element";
-      key = `s${scan}`;
-    }
-    aPorts.forEach((m, n) => {
-      const on = w[n][0] !== 0 || w[n][1] !== 0;
-      m.material.emissiveIntensity = on ? 1.2 : 0.1;
-    });
+    const scan = q < 2
+      ? 30 * Math.sin(2 * Math.PI * seg(q, 1.05, 1.95))
+      : lerp(0, Number(slider?.value ?? 25), ease(seg(q, 2.0, 2.3)));
+    updateBeam(Math.round(scan * 4) / 4, q < 1);
     hud.classList.toggle("on", q > 0.75);
-    setHud(key, mode, scan, res, w, AM.activeGamma(w));
     return mo;
   }
 
   function apply(time) {
     const hp = clamp01((headerH() - heroEl.getBoundingClientRect().top) / heroEl.offsetHeight);
     const p = pinProgress(howEl) * 6;
-    // the array chapter has 3 steps; its timeline keeps a 4-step layout with step 1 (port 1 alone) skipped
-    const qa = pinProgress(arrEl) * 3;
-    const q = qa < 1 ? qa : qa + 1;
+    const q = pinProgress(arrEl) * 3;
     // the hero shows the finished antenna; scrolling it away rewinds the build back to the blueprint
     const pe = p > 0 || hp >= 1 ? p : 4.9 * (1 - ease(seg(hp, 0.3, 1)));
     const fade = { cur: ease(seg(q, 0.05, 0.35)), pattern: ease(seg(q, 0.02, 0.3)), overlays: q > 0.06 || p <= 0 };

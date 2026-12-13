@@ -8,6 +8,30 @@
   const root = document.documentElement;
   const button = document.getElementById("theme-toggle");
 
+  // Keep the dated HTML if this is a static copy or GitHub is unavailable.
+  async function updateProjectCounts() {
+    const date = document.querySelector("#project-counts time");
+    if (!date || !/^https?:$/.test(location.protocol)) return;
+    try {
+      const response = await fetch("/api/project-stats", {
+        credentials: "omit", signal: AbortSignal.timeout(8000), priority: "low",
+      });
+      if (!response.ok) return;
+      const stats = await response.json();
+      const fields = document.querySelectorAll("[data-count]");
+      if (![...fields].every(({ dataset }) => Number.isSafeInteger(stats[dataset.count]) && stats[dataset.count] >= 0)) return;
+      const day = new Date(stats.asOf).toISOString().slice(0, 10);
+      if (day < date.dateTime) return;
+      for (const field of fields) {
+        const key = field.dataset.count;
+        const value = (key === "downloads" ? "≈" : "") + stats[key];
+        if (field.textContent !== value) field.textContent = value;
+      }
+      date.dateTime = day;
+    } catch { /* The snapshot includes the matching date and test deductions. */ }
+  }
+  updateProjectCounts();
+
   const read = () => {
     try {
       const v = localStorage.getItem(KEY);

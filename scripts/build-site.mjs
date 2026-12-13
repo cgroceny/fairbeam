@@ -197,7 +197,11 @@ for (const [pkg, f] of FONTS) cpSync(join(root, "node_modules", "@fontsource", p
     configFile: false, root, logLevel: "warn", publicDir: false,
     build: {
       outDir: join(out, "story"), emptyOutDir: true, target: "es2022", minify: true,
-      lib: { entry: join(root, "landing-src", "story.js"), formats: ["es"], fileName: () => "story.js" },
+      // ES library mode preserves whitespace. This is a browser entry.
+      rollupOptions: {
+        input: join(root, "landing-src", "story.js"),
+        output: { format: "es", entryFileNames: "story.js" },
+      },
     },
   });
 }
