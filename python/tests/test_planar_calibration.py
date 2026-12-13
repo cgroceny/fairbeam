@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from fairbeam.network import (branchline_s, network_s, shift_reference_planes,
+from fairbeam.network import (branchline_s, deembed_launches_from_short, network_s, shift_reference_planes,
                               shift_reference_planes_from_lines, two_line_calibration)
 
 
@@ -125,6 +125,74 @@ class RelativePlaneAlignmentTests(unittest.TestCase):
         self.long = self.short.copy()
         with self.assertRaisesRegex(ValueError, 'unresolved propagation modes'):
             self.shift(self.short)
+
+
+class ShortReflectCalibrationTests(unittest.TestCase):
+    def setUp(self):
+        self.f = np.linspace(1.2e9, 3.6e9, 41)
+        self.speed = 2e8
+        self.gamma = 2j*np.pi*self.f/self.speed
+        # Two unequal reciprocal mismatch networks, terminated in a 43 ohm feed.
+        left = np.array([[1, 22], [0, 1]], complex)
+        right = np.array([[1, 0], [1/140, 1]], complex)
+        self.short, self.long = [abcd_s(left @ line_abcd(self.gamma*length, 43) @ right)
+                                 for length in (.02, .03)]
+        half = line_abcd(self.gamma*.01, 43)
+        self.reflect = np.zeros_like(self.short)
+        for port, launch in enumerate((left, right)):
+            cascade = launch @ half
+            z_in = cascade[:, 0, 1]/cascade[:, 1, 1]
+            self.reflect[:, port, port] = (z_in - 50)/(z_in + 50)
+
+    def deembed(self, s, **overrides):
+        settings = dict(short_length_m=.02, long_length_m=.03, beta_hint=self.gamma.imag,
+                        line_ports=[1, 2])
+        settings.update(overrides)
+        return deembed_launches_from_short(s, self.short, self.long, self.reflect, **settings)
+
+    def test_recovers_four_port_at_its_line_mode_reference(self):
+        ports = [0, 1, 2, 3]
+        feeds = [4, 1, 2, 5]
+        inside = [6, 7, 8, 9]
+        incident_delays = np.array([30, 43, 57, 72])*1e-12
+        t = 1/(4*2.4e9)
+
+        def arms(nodes):
+            a, b, c, d = nodes
+            return [(a, b, 50/np.sqrt(2), t), (b, c, 50, t), (c, d, 50/np.sqrt(2), t), (d, a, 50, t)]
+
+        launched = [(a, b, 43, delay) for a, b, delay in zip(feeds, inside, incident_delays, strict=True)]
+        measured = network_s(self.f, ports, launched+arms(inside),
+                             impedances=[(0, 4, 22), (3, 5, 22)], admittances=[(1, -1, 1/140), (2, -1, 1/140)])
+        saved = measured.copy()
+        want = network_s(self.f, ports, arms(ports), z_ref=43)
+        actual = self.deembed(measured, distances_m=self.speed*incident_delays, line_ports=[1, 2, 2, 1])
+        np.testing.assert_allclose(actual["s"], want, rtol=0, atol=1e-13)
+        np.testing.assert_allclose(actual["gamma_per_m"], self.gamma, atol=2e-12)
+        np.testing.assert_array_equal(saved, measured)
+        self.assertLess(actual["line_replay_max_abs"], 1e-13)
+        self.assertEqual(actual["reflect_leakage_abs"], 0.)
+
+    def test_rejects_a_leaking_reflect_and_a_wrong_reference_plane(self):
+        blocked = self.reflect.copy()
+        self.reflect[:, 0, 1] = .02
+        with self.assertRaisesRegex(ValueError, "excessive transmission"):
+            self.deembed(self.short)
+        self.reflect = blocked
+        self.reflect[:, 1, 1] *= np.exp(.4j)
+        with self.assertRaisesRegex(ValueError, "do not reproduce the line standards"):
+            self.deembed(self.short)
+
+    def test_short_standard_reconstructs_transmission_with_wrapped_launch_phase(self):
+        phase = self.gamma*.073
+        delay = line_abcd(phase, 50)
+        left = np.array([[1, 22], [0, 1]], complex)
+        right = np.array([[1, 0], [1/140, 1]], complex)
+        self.short, self.long = [abcd_s(delay @ left @ line_abcd(self.gamma*length, 43) @ right)
+                                 for length in (.02, .03)]
+        self.reflect[:, 0, 0] *= np.exp(-2*phase)
+        expected = abcd_s(line_abcd(self.gamma*.02, 43), z=43)
+        np.testing.assert_allclose(self.deembed(self.short)["s"], expected, atol=1e-13)
 
 
 class PlanarCalibrationTests(unittest.TestCase):

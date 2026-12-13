@@ -413,3 +413,107 @@ def shift_reference_planes_from_lines(s, s_short, s_long, *, length_difference_m
     if not np.isfinite(out).all():
         raise ValueError("relative feed shift is not finite")
     return out
+
+
+def _launch_box_from_short(basis, measured, physical):
+    diagonal = np.diagonal(basis, axis1=-2, axis2=-1)
+    if np.any(np.abs(diagonal) < 1e-8):
+        raise ValueError("the incident and reflected launch modes cannot be normalized")
+    basis = basis / diagonal[:, None, :]
+    a, b, c, d = basis.reshape(-1, 4).T
+    # The measured reflection is (c + d*r*physical)/(a + b*r*physical).
+    # Its value fixes the ratio r between the two propagation eigenvectors.
+    denominator = physical*(measured*b - d)
+    if np.any(np.abs(denominator) < 1e-10):
+        raise ValueError("the short standard cannot identify the launch normalization")
+    ratio = (c - measured*a) / denominator
+    determinant = np.linalg.det(basis)*ratio
+    if not np.isfinite(determinant).all() or np.any(np.abs(determinant) < 1e-10):
+        raise ValueError("the short standard yields a singular launch box")
+    # The power-wave cascade of a reciprocal launch has unit determinant.
+    scale = np.sqrt(1/determinant)
+    return basis*np.stack((scale, ratio*scale), axis=-1)[:, None, :]
+
+
+def _replay_launch_line(left, right, gamma, length):
+    propagation = _finite_exp(gamma[:, None]*length*np.array([1., -1.]))
+    reverse = np.linalg.inv(right)[:, ::-1, ::-1]
+    a, b, c, _ = ((left*propagation[:, None, :]) @ reverse).reshape(-1, 4).T
+    if not np.isfinite(a).all() or np.any(np.abs(a) < 1e-12):
+        raise ValueError("the calibrated line has no finite scattering representation")
+    transmission = 1/a
+    return np.stack((c/a, transmission, transmission, -b/a), axis=-1).reshape(-1, 2, 2)
+
+
+def deembed_launches_from_short(s, s_short, s_long, s_reflect, *, short_length_m, long_length_m,
+                                beta_hint, line_ports, distances_m=0., standard_tol=.003):
+    """Calibrate two reciprocal launches with two lines and a centered electric short.
+
+    All matrices share the frequency samples and external real wave references.
+    The standards use the same separable launches and uniform single-mode line.
+    The reflect standard matches the short line with a PEC plane halfway along it,
+    so each side terminates in a known short with a round trip of ``short_length_m``.
+    ``beta_hint`` in rad/m identifies the two propagation branches. ``line_ports``
+    identifies the identical launch type (1 or 2) for every device port.
+
+    Returns an in-memory dictionary with ``s``, ``gamma_per_m``, the maximum
+    complex line replay error, reduced propagation-direction discrepancy, and
+    measured reflect leakage. Corrected S uses the uniform line's modal wave
+    normalization. Positive optional ``distances_m`` removes additional uniform
+    line after calibration. ``standard_tol`` bounds each of the three diagnostics.
+    """
+    s = _s_matrix(s)
+    n_f, n, _ = s.shape
+    short_length = _positive(short_length_m, "short length")
+    long_length = _positive(long_length_m, "long length")
+    separation = long_length - short_length
+    if separation <= 0:
+        raise ValueError("long length must exceed short length")
+    tolerance = _positive(standard_tol, "standard tolerance")
+    if tolerance >= 1:
+        raise ValueError("standard_tol must be below 1")
+    sides = np.asarray(line_ports)
+    if sides.shape != (n,) or sides.dtype.kind not in "iu" or np.any((sides != 1) & (sides != 2)):
+        raise ValueError("line_ports must contain 1 or 2 for each device port")
+    distances = _plane_distances(distances_m, n)
+    with np.errstate(over="ignore", invalid="ignore"):
+        phase_hint = _line_beta_hint(beta_hint, n_f)*separation
+    if not np.isfinite(phase_hint).all() or np.any(phase_hint > 2*np.pi*2**50):
+        raise ValueError("beta_hint is too large to select a reliable phase branch")
+    short, long, reflect = (_s_matrix(data, n_f, 2) for data in (s_short, s_long, s_reflect))
+    _line_transmissions((short, long), 1e-6, .01)
+    leakage = float(np.abs(reflect[:, (0, 1), (1, 0)]).max())
+    if leakage > tolerance:
+        raise ValueError("reflect standard has excessive transmission between the isolated ports")
+    forward, reverse = (_relative_line_modes(a, b, phase_hint) for a, b in (
+        (short, long), (short[:, ::-1, ::-1], long[:, ::-1, ::-1]),
+    ))
+    modal_logs = np.stack((forward[0], reverse[0]))
+    propagation = (modal_logs[:, :, 0] - modal_logs[:, :, 1])/(2*separation)
+    agreement = float(np.abs((propagation[0] - propagation[1])*separation).max())
+    if agreement > tolerance:
+        raise ValueError("the line standards identify inconsistent forward and reverse propagation")
+    gamma = propagation.mean(axis=0)
+    physical = -_finite_exp(-gamma*short_length)
+    left = _launch_box_from_short(forward[1], reflect[:, 0, 0], physical)
+    right = _launch_box_from_short(reverse[1], reflect[:, 1, 1], physical)
+    # Reflection fixes each box up to a common sign on its columns. The short
+    # line's transmission resolves the relative sign of the two launch boxes.
+    guess = _replay_launch_line(left, right, gamma, short_length)
+    align = np.real(guess[:, 1, 0]*np.conj(short[:, 1, 0]))
+    right *= np.where(align < 0, -1., 1.)[:, None, None]
+    error = max(float(np.abs(_replay_launch_line(left, right, gamma, length) - line).max())
+                for length, line in ((short_length, short), (long_length, long)))
+    if not np.isfinite(error) or error > tolerance:
+        raise ValueError("the recovered launches do not reproduce the line standards")
+
+    boxes = np.stack((left, right), axis=1)[:, sides - 1]
+    a, b, c, d = (boxes[..., i, j][:, None, :] for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)))
+    eye = np.eye(n)
+    # With b_ext = S_ext*a_ext, solve (D - S_ext*B)*S_int = S_ext*A - C.
+    try:
+        intrinsic = np.linalg.solve(eye*d - s*b, s*a - eye*c)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("the calibrated launch connection is singular") from exc
+    return {"s": shift_reference_planes(intrinsic, gamma, distances), "gamma_per_m": gamma,
+            "line_replay_max_abs": error, "direction_difference": agreement, "reflect_leakage_abs": leakage}
