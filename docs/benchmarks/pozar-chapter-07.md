@@ -1,8 +1,8 @@
-# Chapter 7: qualified branch-line and coupled-stripline comparisons
+# Chapter 7: qualified coupled-stripline comparison scopes
 
 This record identifies examples by number and page and reports our own parameters, equations and measured results. It contains no textbook text, figures, tables, solution steps or PDF excerpts. The qualified acquisitions used Fairbeam with bundled openEMS 0.37.0rc3 on Windows. The follow-up measurements identified as CUDA used Fairbeam's optional openEMS v0.37.0-beta1+gpu runtime. Acquisitions ran serially with four host threads. Raw records and immutable input manifests remain outside Git.
 
-The qualified scopes are the fixed-launch branch-line hybrid magnitudes and relative phase for Example 7.5, p. 346, and the two thin-PEC stripline measurements for Example 7.7, p. 355. The stripline scopes cover lossless complex S and relative phase, and constant-electric-conductivity complex S, relative phase and attenuation. Separate work is required for finite copper, a frequency-independent wideband loss tangent, and fabricated launches. Qualification means finite sampled agreement with frozen gates, both prescribed mesh changes and independent controls; no asymptotic convergence order is claimed.
+Only the two thin-PEC stripline measurements for Example 7.7, p. 355, are qualified here. They cover lossless complex S and relative phase, and constant-electric-conductivity complex S, relative phase and attenuation. Qualification requires agreement at the sampled frequencies with the frozen targets, both prescribed mesh changes and all independent controls. It does not establish an asymptotic convergence order or cover finite copper, a frequency-independent wideband loss tangent, fabricated launches, infinite directivity or arbitrary Designer measurements. The branch-line measurements for Example 7.5 remain diagnostic.
 
 ## Own geometry and references
 
@@ -66,7 +66,9 @@ python -m tests.test_coupled_stripline_fixture --preflight --loss-tangent 0.05 -
 
 Use the full acquisition commands and fresh directories in PR #153 for both material cases. Run sources serially, preserve rejected records, and remeasure prospective throughput before admitting a case over the local wall-time budget. A successful command is not itself numerical qualification. The local full Python suite retains eight existing Windows symlink-privilege errors; PR CI passes. These checks are distinct from the numerical gates above.
 
-## Example 7.5 — branch-line hybrid with corner-estimated arms
+## Example 7.5 — branch-line hybrid diagnostics
+
+The corner-estimated board met the sampled magnitude and relative-phase limits on three grids. Example 7.5, p. 346, remains unqualified. The ordinary time control missed its energy threshold, and the matched-line feed comparison exceeded both limits. The [contributor's Windows CUDA report](https://github.com/ismailakdag/fairbeam/pull/462) describes a replay of 36 retained source records for ten S matrices. The raw records are outside Git.
 
 Our PEC microstrip board has relative permittivity 3.38, substrate height 0.813 mm, 10 mm feeds and external 50-ohm port references. The reference is an ideal four-port network with quarter-wave 50-ohm and 35.355-ohm arms at 2.4 GHz. The comparison uses 201 frequencies from 1.2 to 3.6 GHz, the magnitudes of all S entries, and the relative output phase `arg(S21 × conj(S31))` for input 1. A circuit made from separately measured corners and lines set the horizontal and vertical lengths to 18.955846 and 21.241177 mm before the four-port board was run. [Arm estimate and source settings](https://github.com/ismailakdag/fairbeam/pull/455)
 
@@ -76,67 +78,64 @@ Our PEC microstrip board has relative permittivity 3.38, substrate height 0.813 
 | n6 | 893,103, 0.242287 | 0.144032 / 25.846800 | 0.029537 / 4.873646 |
 | n8 | 1,310,031, 0.152522 | 0.144083 / 25.862499 | 0.028295 / 4.879493 |
 
-On the corner-estimated board, all twelve Windows CUDA sources reached −80 dB before the 24 ns cap. The target limits are 0.05 in magnitude and 5 degrees in relative phase. Cells and steps in the table are for the corner-estimated board. Its n4 step is smaller than the nominal n4 step. The nominal and corner-estimated runs share the clock within each of n6 and n8.
+The contributor reports that all twelve sources on the corner-estimated board reached −80 dB before the 24 ns cap. The target limits are 0.05 in magnitude and 5 degrees in relative phase. The cells and time steps shown apply to that board. Its n4 step is smaller than the nominal board's 0.355036 ps step. Both designs share the same step at n6 and again at n8.
 
-| Mesh change or independent control | Max complex S change | Max relative-phase change (degrees) |
+| Comparison on the corner-estimated board | Max complex S change | Max relative-phase change (degrees) |
 |---|---:|---:|
 | n4 to n6 | 0.00424150 | 0.429878 |
 | n6 to n8 | 0.00203149 | 0.169089 |
 | n6 outer boundary, 12 to 20 mm nominal padding | 0.00008646 | 0.008429 |
 | n6 time step, 0.242287 to 0.173062 ps | 0.00001221 | 0.001867 |
-| n6 delayed-pair source, natural −90 dB | 0.00000682 | 0.000967 |
-| n6 relative 5 mm feed extension, at the shared smaller step | 0.00219933 | 0.149937 |
+| n6 delayed pair at −90 dB vs. ordinary baseline (24 ns cap) | 0.00000682 | 0.000967 |
+| n6 matched-line shift, 5 mm extension at 0.173062 ps | 0.03704012 | 1.289133 |
+| n6 relative two-line shift, same extension and step | 0.00219933 | 0.149937 |
 
-The mesh limits are 0.005 and 0.5 degrees. The control limits are 0.003 and 0.2 degrees. The ordinary 32 ns control reached its cap between −83.87 and −77.49 dB. A pair of identical derivative-Gaussian pulses 426 steps apart suppressed the late 4.8443 GHz component. Its four sources reached −90 dB at 27.4884 ns. At the shared 32 ns cap, the two source variants differed by 0.00000487 in complex S and 0.000830 degrees. The delayed source passed the incident-wave floor check (0.04243 against 0.02). [Time and source check](https://github.com/ismailakdag/fairbeam/pull/461)
+The mesh limits are 0.005 in complex S and 0.5 degrees in relative phase. The control limits are 0.003 and 0.2 degrees. The last three rows are separate diagnostics.
 
-The extended-feed control uses two independently measured 20 and 30 mm lines, the 10 and 15 mm feeds, and the same 0.173062 ps step in each case. The matched-line shift gives 0.03704012 in complex S and 1.289133 degrees. Using the relative feed propagation operator inferred from the two lines gives the last row above. It retains the launches and tests only the added feed length. The qualified target is the raw magnitude and relative output phase on the fixed-launch board. Absolute junction phase requires a separate launch measurement. [Relative feed shift](https://github.com/ismailakdag/fairbeam/pull/457)
+**Time and source.** The [two source variants](https://github.com/ismailakdag/fairbeam/pull/460) shared a 32 ns cap and a −90 dB target. Their actual durations differed. All four ordinary sources ran for 132,075 updates (32.000013 ns) and stopped between −83.87 and −77.49 dB. Two derivative-Gaussian pulses 426 steps apart suppressed the late 4.8443 GHz component. All four delayed-pair runs reached −90 dB after 113,454 updates (27.488393 ns). The delayed source's incident-wave floor was 0.04243 against a minimum of 0.02. Comparing the two variants at their respective stops gives 0.00000487 in complex S and 0.000830 degrees in relative phase. This comparison changes both the waveform and the duration. The [fixture checks in PR #461](https://github.com/ismailakdag/fairbeam/pull/461) did not repeat the CUDA acquisitions.
 
-### Repeat the branch-line comparison
+**Feed extension.** The [feed comparison](https://github.com/ismailakdag/fairbeam/pull/457) uses two independently measured 20 and 30 mm lines and the 10 and 15 mm feeds, all at 0.173062 ps. The relative two-line shift retains the launches and tests only the added 5 mm. Absolute junction phase requires a separate launch measurement.
 
-Use source [`f8bc875d`](https://github.com/ismailakdag/fairbeam/tree/f8bc875d368fe881d62e4f6aaad3494d57aead6a) and the [managed Windows CUDA runtime](../GPU.md#windows-with-an-nvidia-gpu-cuda). From its `python/` directory, save the following in a temporary file and run it with `python branchline_repeat.py` with that directory on `PYTHONPATH`. The native solver runs serially with four threads. Each acquisition performs the fixture's setup-only stability admission. Check the native log for the CUDA backend and the emitted energy results.
+The [pinned study](https://github.com/ismailakdag/fairbeam/blob/f8bc875d368fe881d62e4f6aaad3494d57aead6a/python/tests/branchline_fixture.py#L476-L539) requires the ordinary time control and a matched-line feed shift at the primary step (0.242287 ps at n6). It explicitly rejects a delayed pair in place of an ordinary source. The reduced-step feed comparisons leave the primary-step check open. The tables alone cannot establish that every source passed the [native header and stopping checks](https://github.com/ismailakdag/fairbeam/blob/f8bc875d368fe881d62e4f6aaad3494d57aead6a/python/tests/branchline_fixture.py#L329-L342) or that all three grids met the reciprocity and maximum singular power limits.
+
+### Check the branch-line plan and replay existing matrices
+
+From the `python/` directory of [`f8bc875d`](https://github.com/ismailakdag/fairbeam/tree/f8bc875d368fe881d62e4f6aaad3494d57aead6a) with the bundled Windows runtime, this command writes the delayed-pair input and forecast without propagating fields.
+
+```powershell
+$plan = Join-Path $env:TEMP ("branchline-plan-" + [guid]::NewGuid())
+python -m tests.test_branchline_fixture --preflight --mesh 6 --arm-design corner-estimate --late-notch --end-db -90 --cap-ns 32 --rate-mcps 65 --out $plan
+```
+
+The expected plan has 893,103 cells, a 0.242287 ps step and a 132,075-step ceiling. At the illustrative 65 million cells per second, the 35.12-minute forecast per source exceeds the [serial launcher's 30-minute limit](https://github.com/ismailakdag/fairbeam/blob/f8bc875d368fe881d62e4f6aaad3494d57aead6a/python/tests/test_branchline_fixture.py#L59-L129).
+
+For an offline comparison, use an existing archive with one `matrix.npz` per directory named below. The plan alone contains no matrices. Verify the board, source, time step, line lengths and port order against the acquisition records before comparing. Save this as `branchline_replay.py` outside the checkout, put the pinned `python/` directory first on `PYTHONPATH`, and run `python branchline_replay.py C:/study/branchline` with your archive path. This reads the saved S matrices only. It cannot verify the underlying traces or certify the study.
 
 ```python
+import sys
 from pathlib import Path
-from tempfile import mkdtemp
-from unittest.mock import patch
 
 import numpy as np
 from tests import branchline_fixture as f
 
-root = Path(mkdtemp(prefix="fairbeam-branchline-"))
-native_run = f.Simulation.run
+root = Path(sys.argv[1])
 
-def use_cuda(sim, path, **options):
-    if options.get("setup_only"):
-        return native_run(sim, path, **options)
-    run = native_run(sim, path, engine="gpu", **options)
-    if run["engine"] != "gpu":
-        raise RuntimeError("The managed GPU runtime is required")
-    return run
-
-def measure(name, mesh, **options):
-    ports = (1, 2) if options.get("kind") == "line" else (1, 2, 3, 4)
-    case = root / name
-    for port in ports:
-        report = f.acquire(case / f"port{port}", mesh, port, arm_design=f.CORNER_ESTIMATE, **options)
-        run = report["run"]
-        print(name, port, report["native"]["timesteps"], run["converged"],
-              run.get("final_energy_db", run.get("final_energy_bound_db")))
-    return f.matrix(case)[0]
+def load(name, ports=4):
+    with np.load(root / name / "matrix.npz", allow_pickle=False) as data:
+        np.testing.assert_array_equal(data["frequency_hz"], f.FREQUENCIES)
+        s = data["s"]
+    if s.shape != (len(f.FREQUENCIES), ports, ports) or not np.isfinite(s).all():
+        raise ValueError(f"Invalid S matrix for {name}")
+    return s
 
 def difference(a, b):
     return np.max(abs(a - b)), np.max(abs(f.phase_delta(a, b)))
 
-with patch.object(f.Simulation, "run", use_cuda):
-    grids = [measure(f"n{mesh}", mesh) for mesh in (4, 6, 8)]
-    wide = measure("wide", 6, padding=f.FAR_PAD)
-    small_step = measure("small-step", 6, dt_factor=f.CONTROL_DT_FACTOR)
-    time_options = dict(cap_s=f.TIME_CAP_S, end_db=-90.)
-    ordinary = measure("ordinary-time", 6, **time_options)
-    delayed = measure("delayed-time", 6, late_notch=True, **time_options)
-    extended = measure("extended-feed", 6, dt_factor=f.CONTROL_DT_FACTOR, feed=f.LONG_FEED)
-    short, long = [measure(f"line-{length}", 6, dt_factor=f.CONTROL_DT_FACTOR,
-                           kind="line", line_mm=length) for length in f.LINE_LENGTHS]
+grids = [load(name) for name in ("n4", "n6", "n8")]
+small_step = load("small-step")
+ordinary, delayed = load("ordinary-time"), load("delayed-time")
+extended = load("extended-feed")
+short, long = load("line-20.0", 2), load("line-30.0", 2)
 
 reference = f.reference()
 for grid in grids:
@@ -144,13 +143,18 @@ for grid in grids:
           np.max(abs(f.phase_delta(grid, reference))))
 for a, b in zip(grids, grids[1:]):
     print("Mesh", difference(a, b))
-print("Boundary", difference(wide, grids[1]))
+print("Boundary", difference(load("wide"), grids[1]))
 print("Step", difference(small_step, grids[1]))
-print("Source at equal cap", difference(delayed, ordinary))
-print("Time control", difference(delayed, grids[1]))
+print("Source variants at their respective stops", difference(delayed, ordinary))
+print("Delayed pair vs. baseline", difference(delayed, grids[1]))
 
 eps_eff = f.analytic.microstrip_eps_eff(f.ER, f.H, f.geometry()["w50_mm"])
 beta = 2 * np.pi * f.FREQUENCIES / f.C0 * np.sqrt(eps_eff)
+cal = f.network.two_line_calibration(
+    f.FREQUENCIES, short, long, short_length_m=0.020, long_length_m=0.030, beta_hint=beta,
+)
+matched = f.network.shift_reference_planes(extended, cal["gamma_per_m"], 0.005)
+print("Matched feed", difference(matched, small_step))
 shifted = f.network.shift_reference_planes_from_lines(
     extended, short, long, length_difference_m=0.010, beta_hint=beta,
     distances_m=0.005, line_ports=(1, 2, 2, 1),
@@ -160,7 +164,7 @@ print("Relative feed", difference(shifted, small_step))
 
 ## Excluded applications
 
-Examples 7.1 and 7.6 are calculation-only for this study. Wilkinson ([7.2, PR #89](https://github.com/ismailakdag/fairbeam/pull/89)), one-/multi-aperture guide couplers ([7.3, PR #91](https://github.com/ismailakdag/fairbeam/pull/91); [7.4, PR #133](https://github.com/ismailakdag/fairbeam/pull/133)), nominal quarter-wave branch-line board ([7.5, PR #151](https://github.com/ismailakdag/fairbeam/pull/151)), multi-section coupled stripline ([7.8, PR #154](https://github.com/ismailakdag/fairbeam/pull/154)) and ring hybrid ([7.9, PR #155](https://github.com/ismailakdag/fairbeam/pull/155)) are excluded from the accepted scopes until their own target, mesh, native stopping and independent controls pass. Their fixture PRs retain failures, pending controls and deferred refinements; no unqualified result is promoted here.
+Examples 7.1 and 7.6 are calculation-only for this study. Wilkinson ([7.2, PR #89](https://github.com/ismailakdag/fairbeam/pull/89)), one-/multi-aperture guide couplers ([7.3, PR #91](https://github.com/ismailakdag/fairbeam/pull/91) and [7.4, PR #133](https://github.com/ismailakdag/fairbeam/pull/133)), both branch-line boards ([7.5, nominal](https://github.com/ismailakdag/fairbeam/pull/151) and [corner-estimated](https://github.com/ismailakdag/fairbeam/pull/455)), multi-section coupled stripline ([7.8, PR #154](https://github.com/ismailakdag/fairbeam/pull/154)) and ring hybrid ([7.9, PR #155](https://github.com/ismailakdag/fairbeam/pull/155)) are excluded from the accepted scopes until their own target, mesh, native stopping and independent controls pass. Their fixture PRs retain failures, pending controls and deferred refinements.
 
 For the Wilkinson divider, the fixed n6 model was run with eight external cells at each face and PML_8, preserving its inner mesh, source, 0.339860298 ps time step and 40 ns cap. The MUR-to-PML change was 0.010078 in complex S against a 0.003 control limit. Both the original and half-width 100 Ω resistor contacts reached the time cap. The maximum magnitude error was 0.170474 and 0.167404, respectively, against the frozen 0.05 target. The 20 ns replay of the PML records differs from the full record by 3.66e-7 in complex S.
 
