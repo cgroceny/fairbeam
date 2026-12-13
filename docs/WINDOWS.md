@@ -176,6 +176,12 @@ user and merged system views confirm no default or existing Fairbeam command. In
 preserve a deleted default while that command exists. An uninstall followed by reinstall can
 choose Fairbeam again after both values have disappeared; no backup history is stored.
 
+New uninstallers leave both copies intact if the registered folder or uninstaller path does
+not match. This check only distinguishes different folders. Older uninstallers lack it.
+Use **Settings › Apps › Installed apps** only to remove the registered copy. If the entry
+is missing or removal also fails there, reinstall the intended copy in its original folder
+to repair registration.
+
 The most recently installed path owns the shared Fairbeam registration. Uninstall removes it
 only if its full quoted command still points to that installation, leaving extension defaults
 and other applications' entries unchanged, as described in

@@ -74,9 +74,11 @@ function registry() {
   return { user: new Map(), machine: new Map(), errors: new Map(), notifications: 0, queries: [], writes: [] };
 }
 function execute(instructions, state, path) {
-  const variables = { $R0: "caller-R0", $INSTDIR: path }, stack = [];
+  const variables = { $R0: "caller-R0", $INSTDIR: path, $PassiveMode: state.passive ? "1" : "", $UpdateMode: state.update ? "1" : "" };
+  const stack = [];
+  let error = false;
   const labels = new Map(instructions.flatMap(([op], i) => op.endsWith(":") ? [[op.slice(0, -1), i]] : []));
-  const expand = (arg) => arg.replace(/\$(?:INSTDIR|R0)/g, (name) => variables[name]);
+  const expand = (arg) => arg.replace(/\$(?:INSTDIR|R0|PassiveMode|UpdateMode)/g, (name) => variables[name]);
   for (let pc = 0, steps = 0; pc < instructions.length; pc += 1, steps += 1) {
     assert.ok(steps < 200, "Instruction budget exceeded");
     const [op, ...raw] = instructions[pc], args = raw.map(expand);
@@ -84,8 +86,22 @@ function execute(instructions, state, path) {
     if (op === "Push") stack.push(args[0]);
     else if (op === "Pop") { assert.ok(stack.length); variables[raw[0]] = stack.pop(); }
     else if (op === "StrCpy") variables[raw[0]] = args[1];
-    else if (op === "StrCmp") {
-      const target = lower(args[0]) === lower(args[1]) ? args[2] : args[3];
+    else if (op === "StrLen") variables[raw[0]] = String(args[1].length);
+    else if (op === "IntOp") {
+      assert.equal(args[2], "+");
+      variables[raw[0]] = String(Number(args[1]) + Number(args[3]));
+    } else if (op === "ClearErrors") error = false;
+    else if (op === "MessageBox") state.prompted = true;
+    else if (op === "SetErrorLevel") state.exitCode = Number(args[0]);
+    else if (op === "Quit") { state.quit = true; break; }
+    else if (["StrCmp", "IntCmp", "IfErrors", "IfSilent"].includes(op)) {
+      let target;
+      if (op === "IfErrors") { target = error ? args[0] : args[1]; error = false; }
+      else if (op === "IfSilent") target = state.silent ? args[0] : args[1];
+      else if (op === "IntCmp") {
+        const delta = Number(args[0]) - Number(args[1]);
+        target = delta === 0 ? args[2] : delta < 0 ? args[3] : args[4];
+      } else target = lower(args[0]) === lower(args[1]) ? args[2] : args[3];
       if (target && target !== "0") { assert.ok(labels.has(target)); pc = labels.get(target); }
     } else if (op === "Notify") state.notifications += 1;
     else if (op === "System::Call") {
@@ -98,7 +114,10 @@ function execute(instructions, state, path) {
       variables.$R0 = state.errors.get(`${root}|${subkey}`) ?? (present ? "0" : "2");
       state.queries.push({ root, subkey, flags });
     } else if (op === "ReadRegStr") {
-      assert.equal(args[1], "SHCTX"); variables[raw[0]] = state.user.get(key(args[2], args[3])) ?? "";
+      assert.equal(args[1], "SHCTX");
+      const name = key(args[2], args[3]);
+      variables[raw[0]] = state.user.get(name) ?? "";
+      if (!state.user.has(name) || state.errors.has(name)) error = true;
     } else {
       const emptyOnly = op === "DeleteRegKey" && args[0] === "/ifempty";
       if (emptyOnly) args.shift();
@@ -116,6 +135,45 @@ function execute(instructions, state, path) {
     }
   }
   assert.equal(stack.length, 0); assert.equal(variables.$R0, "caller-R0", "Preserve caller register");
+}
+
+export function checkUninstallerOwner(hooks) {
+  const snippets = hooks.match(/^!macro NSIS_HOOK_PREUNINSTALL\s*\r?\n[\s\S]*?^!macroend$/gm);
+  assert.equal(snippets?.length, 1, "Check ownership before Tauri starts uninstalling");
+  const UNINSTKEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Fairbeam";
+  const code = macroReader(snippets[0], { UNINSTKEY, NSIS_MAX_STRLEN: 1024 }).expand("NSIS_HOOK_PREUNINSTALL");
+  const location = key(UNINSTKEY, "InstallLocation"), command = key(UNINSTKEY, "UninstallString");
+  const uninstall = (path) => `"${path}\\uninstall.exe"`;
+  function check(path, allowed, options = {}) {
+    const state = { ...registry(), ...options };
+    const owner = options.registeredPath ?? path;
+    state.user.set(location, `"${owner}"`);
+    state.user.set(command, uninstall(owner));
+    if (options.replace) state.user.set(...options.replace);
+    if (options.missing) state.user.delete(options.missing);
+    if (options.error) state.errors.set(options.error, "5");
+    execute(code, state, path);
+    assert.deepEqual(state.writes, []);
+    assert.equal(Boolean(state.quit), !allowed);
+    assert.equal(state.exitCode, allowed ? undefined : 2);
+    assert.equal(Boolean(state.prompted), !(allowed || state.silent || state.passive || state.update));
+  }
+  for (const mode of [{}, { silent: true }, { passive: true }, { update: true }]) {
+    check(pathB, true, mode);
+    check(pathA, false, { ...mode, registeredPath: pathB });
+    check(pathA, false, { ...mode, replace: [location, `"${pathB}"`] });
+    check(pathA, false, { ...mode, replace: [command, uninstall(pathB)] });
+  }
+  for (const field of [location, command]) {
+    check(pathA, false, { missing: field });
+    check(pathA, false, { replace: [field, ""] });
+    check(pathA, false, { error: field });
+  }
+  check(pathA, true, { replace: [command, uninstall(pathA.toLowerCase())] });
+  check(pathA, false, { replace: [command, uninstall(pathA) + " /S"] });
+  check(pathA.padEnd(1007, "a"), true);
+  check(pathA.padEnd(1008, "a"), false);
+  check(pathA.padEnd(1009, "a"), false);
 }
 
 export function checkInstallerAssociations(source, identifier, installMode) {

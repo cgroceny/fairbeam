@@ -122,6 +122,12 @@ bulunmadığı doğrulanırsa otomatik seçilir. Yerinde güncelleme, komut kayd
 varsayılan seçimi korur. Kaldırma sonrasında yeniden kurulum, her iki değer de kaybolmuşsa
 Fairbeam'i yeniden seçebilir; yedek seçim geçmişi tutulmaz.
 
+Yeni kaldırma programları, kayıtlı klasör veya kaldırma yolu eşleşmezse iki kopyayı da korur.
+Bu kontrol yalnızca farklı klasörleri ayırt eder. Eski kaldırma programlarında bu kontrol yoktur.
+**Ayarlar › Uygulamalar › Yüklü uygulamalar** yolunu yalnızca kayıtlı kopyayı kaldırmak için
+kullanın. Kayıt yoksa veya kaldırma orada da başarısız olursa kaydı onarmak için kullanmak
+istediğiniz kopyayı ilk kurduğunuz klasöre yeniden kurun.
+
 Paylaşılan Fairbeam kaydı, en son kurulan yola aittir. Kaldırma işlemi kaydı yalnızca tam ve
 tırnak içine alınmış komut hâlâ bu kurulumu gösteriyorsa siler; uzantının varsayılan değeri ile
 diğer uygulamaların kayıtları korunur. Bu davranış
