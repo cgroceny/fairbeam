@@ -1,6 +1,6 @@
 # Chapter 6: qualified resonator comparison scopes
 
-This record identifies examples by number and page and reports our own models, equations and measured results. No textbook text, figures, tables, solution steps or PDF excerpts are included. The dielectric and TEM circuit cohorts used the bundled openEMS 0.37.0rc3 on Windows and ran serially with four threads for 6.3 and one thread for 6.1, 6.4 and 6.6. The conducting-sheet and radial-PMC sections identify their study runtimes. Frozen inputs, source snapshots and raw records remain outside Git.
+This record identifies examples by number and page and reports our own models, equations and measured results. No textbook text, figures, tables, solution steps or PDF excerpts are included. The dielectric and TEM circuit cohorts used the bundled openEMS 0.37.0rc3 on Windows and ran serially with four threads for 6.3 and one thread for 6.1, 6.4 and 6.6. The conducting-sheet, open cylindrical and radial-PMC sections identify their study runtimes. Frozen inputs, source snapshots and raw records remain outside Git.
 
 Qualification is limited to the quantities and physical assumptions below. Each accepted cohort passes its independent target, both successive mesh-change limits, independent controls, excitation completion, confirmed native stopping criterion, probe quality and source/runtime/input/data identities. These are finite sampled agreement scopes; no asymptotic order, complete practical design or unmeasured loss partition is asserted.
 
@@ -22,6 +22,7 @@ Its results do not change the qualification of any bundled runtime below.
 | 6.4 / 292 | Closed axisymmetric PEC cylindrical TE011 cavity; dielectric-loss frequency and unloaded Q | 4.997385661 GHz / Q=2481.651487 | [PR #83](https://github.com/ismailakdag/fairbeam/pull/83) |
 | 6.4 / 292 | Frequency and unloaded Q of the closed TE011 cavity with dielectric loss and conducting-sheet walls | 4.997388749 GHz / Q=2307.258923 | [Combined-loss reproduction](#combined-loss-reproduction) |
 | 6.4 / 292 | Common-time frequency and unloaded Q of the closed TE011 conducting-sheet cavity | 4.997566633 GHz / Q=29320.294211 | [Conductor-only reproduction](#conductor-only-reproduction) |
+| 6.5 / 297 | Even azimuthal pole of an open isotropic dielectric cylinder, radiative and dielectric damping combined | 3.311130628 GHz / total Q=132.594007 | [Open cylindrical pole reproduction](#open-cylindrical-pole-reproduction) |
 | 6.6 / 302 | Our homogeneous PEC/PMC conductive-TEM circuit dual, mapped shunt L; complex reflection, loaded resonance and Q | Critical coupling: 4.920224440 GHz / Qloaded=310.525508 | [PR #87](https://github.com/ismailakdag/fairbeam/pull/87) |
 
 ## Dielectric-loss resonators
@@ -983,9 +984,53 @@ Both current contours and both independently de-embedded feed planes pass <=0.00
 
 Earlier -70 dB data fail a mesh-Gamma gate (0.005117706 > 0.005). Common time prefixes are diagnostics only. Every accepted record was reacquired with stricter stopping; the frozen gates were not relaxed. Original zero-source, enclosure and time-tail failures remain rejected.
 
+## Open cylindrical pole reproduction
+
+The isotropic cylinder has radius 4.13 mm, length 8.255 mm, relative permittivity 95 and constant conductivity 0.016644528496575457 S/m. It radiates into vacuum. The finite-domain Fairbeam runs use the opt-in cylindrical radial PML metric with a fixed-thickness profile. Each serial Windows run uses one CPU thread, a 0.289759641 ps common clock, a 110 ns allocation and a natural −70 dB energy stop. The native source is `67d378488ee40de815eed00f8aaa808f0a9e3c6d` with the merged cylindrical metric and profile applier. [Native provenance and capture commands in PR #353](https://github.com/ismailakdag/fairbeam/pull/353)
+
+The even azimuthal electric field is tangent to every surface of the dielectric. The polarization current is divergence-free, so the outgoing scalar Green function can be applied to the Cartesian field components and projected onto the azimuthal direction. The projected kernel integrates `cos(phi) * exp(i*k*distance) / (2*pi*distance)` over `phi` from 0 to π with the cylindrical radial Jacobian. The contrast is `epsilon_r - 1 + i*sigma/(omega*epsilon_0)` for `exp(-i*omega*t)` and the scalar operator is multiplied by `k^2`. A complex pole occurs when the dominant even-mode eigenvalue is one. The negative imaginary part gives `Q = -Re(omega)/(2*Im(omega))`. [Azimuthal Green function reduction](https://pmc.ncbi.nlm.nih.gov/articles/PMC9512147/)
+
+The [reference calculator](pozar-65-open-reference.py) integrates the static angular kernel analytically and evaluates the regular outgoing part with Gauss quadrature. The meridian integral handles its logarithmic self term by splitting the diagonal cell into triangles. The same implementation recovers the exact outgoing TE sphere pole at relative permittivity 95 within 0.0240% in frequency and 0.0767% in Q on a 24 × 24 meridian grid. Increasing the quadrature orders from 4/18 to 6/32 at 16 × 16 changes the cylinder's total Q by 0.0000643%. The calculator reads the fixed geometry and materials directly from its source. [Exact spherical boundary match](https://doi.org/10.1103/PhysRevResearch.7.013136)
+
+| Field or reference grid | Native cells or meridian cells | f (GHz) | Total Q | Native stop (ns) |
+|---|---:|---:|---:|---:|
+| Fairbeam n12 | 40,020 | 3.310686088 | 132.488587 | 99.320912 |
+| Fairbeam n16 | 48,768 | 3.310995845 | 132.563606 | 97.479200 |
+| Fairbeam n20 | 58,380 | 3.311130628 | 132.594007 | 95.505937 |
+| Outgoing integral 20 × 20 | 400 | 3.309685354 | 132.951546 | |
+| Outgoing integral 24 × 24 | 576 | 3.310094225 | 132.906801 | |
+
+With the unchanged physical inputs, the finest Fairbeam result differs from the independent reference by 0.03131% in frequency and 0.23535% in total Q. The two Fairbeam mesh changes are 0.009356% and 0.004071% in frequency and 0.056623% and 0.022933% in Q. The 20-to-24 integral refinement changes frequency by 0.012354% and Q by 0.033656%. All are within the 0.2% frequency and 3% Q mesh limits.
+
+| n16 independent control | Frequency change (%) | Total Q change (%) |
+|---|---:|---:|
+| Time step reduced to 70% | 0.0000756 | 0.035610 |
+| Four to eight azimuthal sectors at matched 70% time step | 0.00000594 | 0.000275 |
+| Vacuum clearance from 30 to 40 mm | 0.000382 | 0.074835 |
+| Outer air refined from two to four cells per interval | 0.005538 | 0.042035 |
+| Same-thickness PML sampled with 32 cells | 0.0000163 | 0.115266 |
+
+All five controls pass the 0.1% frequency and 2% Q limits. Each run passes its source-duration check, signed pole fits at two probes across three late windows and the separate native energy decay check. The early n8 boundary comparison gives a Q shift of 4.699046% with the old PML and 0.070904% with the cylindrical metric. The accepted quantities are the frequency and total decay Q of this explicit open pole. The lossless radiation-Q mesh series and intrinsic energy participation remain open. [Original boundary failures and fixed-profile controls](https://github.com/ismailakdag/fairbeam/pull/353)
+
+Run the reference from the repository root with Python, NumPy and SciPy. Then use the standalone `q_control.py` listing and candidate SDK instructions in [PR #353](https://github.com/ismailakdag/fairbeam/pull/353) for the field measurements. Both sequences use serial cases and fresh output paths.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+python docs/benchmarks/pozar-65-open-reference.py
+python docs/benchmarks/pozar-65-open-reference.py --mesh 16 --order 6 --angle-order 32
+```
+
+```powershell
+# In the openEMS-enabled environment and with the candidate SDK from PR #353.
+$env:PYTHONPATH = (Resolve-Path python).Path
+foreach ($n in 12, 16, 20) {
+  python D:/study/q_control.py "D:/study/open-pole-$n" 30 candidate --mesh $n --kind dielectric --cap-ns 110 --wall-seconds 2700
+}
+```
+
 ## Separate radial-PMC calibration for 6.5
 
-[PR #364](https://github.com/ismailakdag/fairbeam/pull/364), associated with Example 6.5 / p. 297, prescribes a radial magnetic wall at R=4.13 mm. This is a separate boundary problem from the original radiating open resonator: radiation and side fringing are excluded by construction. The measurements below establish finite mesh/reference agreement for that calibration only; they do not add the open example to the accepted scopes above.
+[PR #364](https://github.com/ismailakdag/fairbeam/pull/364), associated with Example 6.5 / p. 297, prescribes a radial magnetic wall at R=4.13 mm. The measurements below establish finite mesh/reference agreement for the prescribed wall. The open-boundary section above uses its own reference and mesh controls.
 
 Our dielectric length is L=8.255 mm, epsilon_r=95 and constant sigma=0.016644528496575457 S/m. The physical PMC is the Yee H plane midway between the final two primary radial lines, rather than the last primary line. Four sectors close the full azimuth; axial vacuum clearance is 30 mm with 24 mm / 16-cell PMLs. The reference solves `beta*tan(beta*L/2)=alpha`, with `beta^2=(epsilon_r*omega^2-j*sigma*omega/epsilon0)/c^2-kr^2`, `alpha^2=kr^2-omega^2/c^2` and `kr=first_zero(J0)/R`. For `exp(+j*omega*t)`, positive Im(omega) decays and `Q=Re(omega)/(2*Im(omega))`. This gives **3.149337750796 GHz / Q=1000.599994699**, an analytical calculation without a fitted frequency correction.
 
@@ -1025,7 +1070,7 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 ## Exclusions and deferred work
 
 - The original 5 GHz targets for 6.2 (p. 283) remain open. The boxed frequency error is 1.017947% against a 1% limit. The open geometry gives 4.577298097 GHz at n8. The qualified dielectric Q scopes use their measured pole frequencies. [Full boxed comparison](https://github.com/ismailakdag/fairbeam/pull/81)
-- 6.5 / 297. The earlier open dielectric-resonator cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. The later fixed-profile cylindrical PML correction reduced the independent 30 to 40 mm clearance Q change from 4.699046% to 0.070904%. That boundary control passes its 2% limit. The absolute open resonance and total Q still need an independent reference and mesh qualification. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348) and [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
+- The earlier 6.5 open cohort exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%. Its independent 30 to 40 mm clearance control initially differed by 4.699046%. The accepted open-pole scope uses the fixed-profile cylindrical PML and the common-clock data above. [Earlier PML comparison](https://github.com/ismailakdag/fairbeam/pull/348), [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353)
 
   On the corrected 48,768-cell open mesh, varying the lossless relative permittivity from 94.05 to 95.95 gave poles at 3.327378956 and 3.294882131 GHz with Q 149.119210 and 153.375747.
   Both runs used a 0.289759641 ps clock, one CPU thread, the same source, and a natural −70 dB stop.
@@ -1039,7 +1084,7 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 
 ## Reproduction and provenance
 
-Check out each linked fixture PR until merged. This documentation PR does not depend on unmerged code being present on main. For the accepted scopes, from python/ use a Fairbeam environment with the bundled native bindings, fresh output directories outside Git and the linked PR's complete serial acquisition commands. The separate PMC calibration instead requires the matching source/SDK specified above. The following analysis commands reread the accepted cohorts without launching FDTD:
+Check out each linked fixture PR until merged. This documentation PR does not depend on unmerged code being present on main. For the accepted scopes, from python/ use a Fairbeam environment with the bundled native bindings, fresh output directories outside Git and the linked PR's complete serial acquisition commands. The open cylindrical and separate PMC calibrations use their specified native builds. The following analysis commands reread the accepted cohorts without launching FDTD:
 
 ```powershell
 python -m tests.test_coax_resonator --analyse --cases ptfe_dielectric --out C:\Temp\coax-dielectric
