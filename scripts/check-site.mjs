@@ -1,6 +1,8 @@
 // Check website translations and bundled-example links. Optional browser checks use a built site.
 // FAIRBEAM_SITE_URL=http://127.0.0.1:5342 node --experimental-strip-types scripts/check-site.mjs
 import assert from "node:assert/strict";
+import "../landing-src/check-release.mjs";
+import "../landing-src/check-project-stats.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +34,10 @@ assert.equal(translations.get("The macOS app is signed with a Developer ID and n
   "macOS uygulaması Developer ID ile imzalanmış ve Apple tarafından doğrulanmıştır.");
 const index = JSON.parse(read("public/projects/index.json")).projects;
 const home = read("landing/index.html");
+assert.match(home, /<video[^>]+preload="none"[^>]+poster=/, "wait for playback before loading the home video");
+for (const [, text] of home.matchAll(/<span data-count="(?:total|tests|releases)">\d+<\/span> <span>([^<]+)<\/span>/g)) {
+  assert.ok(translations.has(text), `project count translation: ${text}`);
+}
 // Public claims must retain release status, data flows and numerical scope in both languages.
 const privacy = read("landing/privacy.html");
 assert.match(privacy, /src="language\.js"/);

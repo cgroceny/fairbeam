@@ -41,8 +41,12 @@ try {
     });
     page.on('response', response => {
       const path = new URL(response.url()).pathname;
-      if (response.status() >= 400 && path === '/api/preview') refusals.push({ status: response.status(), body: response.request().postData() });
-      else if (response.status() >= 400 && path.startsWith('/api/')) networkErrors.push({ status: response.status(), path });
+      if (response.status() >= 400 && path === '/api/preview') {
+        let region;
+        try { region = JSON.parse(response.request().postData()).design.mesh.local_regions[0]; }
+        catch { /* A missing payload must still count and fail the assertion. */ }
+        refusals.push({ status: response.status(), cap: region?.cell_size, stopX: region?.stop?.[0] });
+      } else if (response.status() >= 400 && path.startsWith('/api/')) networkErrors.push({ status: response.status(), path });
     });
     const s = new Session(page, { lang, scenario: 'local-mesh-regions', url: stack.url, artifactDirectory: out }); session = s;
     await withStartupDiagnostics(page, { directory: join(out, `startup-${lang}`), stack }, async () => {
@@ -62,6 +66,17 @@ try {
       await s.wait('#ss-title'); await s.wait('[data-local-mesh-editor]');
     };
     const input = async path => `#${await s.store((path, m) => m.s.fieldId(path), path)}`;
+    // These edits test one preview per completed value. Character-by-character
+    // entry can also preview a partial expression ("loc", "1e") on a busy host.
+    // Insert the selection in one real browser input event, then commit with Tab.
+    const replaceSelection = async (selector, value) => {
+      const field = await s.wait(selector);
+      await field.click({ clickCount: 3 });
+      await field.evaluate(e => e.select());
+      await page.keyboard.sendCharacter(value);
+      assert.equal(await field.evaluate(e => e.value), value);
+      await page.keyboard.press('Tab');
+    };
     const regionState = () => s.store((_, m) => JSON.parse(JSON.stringify(m.s.draft.mesh.local_regions ?? [])));
     const overlay = () => page.evaluate(() => {
       const obj = window.__fairbeam?.scene.getObjectByName('mesh-local-regions');
@@ -79,7 +94,7 @@ try {
     const live = await regionState(), cap = live[0].cell_size;
     // Explicit test parameter setup; subsequent expression editing and rename use the normal history.
     await s.store((cap, m) => m.s.edit(d => { d.params.push({ key: 'localCap', default: cap, unit: 'mm' }); }, 'fixture-local-cap'), cap);
-    await s.fill(capInput, 'localCap'); await ready(1);
+    await replaceSelection(capInput, 'localCap'); await ready(1);
     await s.store((_, m) => {
       const index = m.s.draft.params.findIndex(p => p.key === 'localCap');
       const error = m.s.renameParam(index, 'regionCap'); if (error) throw new Error(error);
@@ -114,7 +129,7 @@ try {
     // A request in flight must never associate the old resolved box with the edited draft.
     holdPreview = true;
     const heldRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/preview' && request.method() === 'POST', { timeout: 15000 });
-    await s.fill(nameInput, `Pending ${lang}`);
+    await replaceSelection(nameInput, `Pending ${lang}`);
     await s.waitFor(async () => (await import('/src/runner/store.ts')).meshFreshness() === 'updating');
     await s.gone('[data-local-mesh-report]');
     await s.waitFor(() => !window.__fairbeam?.scene.getObjectByName('mesh-local-regions'));
@@ -129,7 +144,7 @@ try {
       if (new URL(response.url()).pathname !== '/api/preview' || response.status() !== 422) return false;
       try { return JSON.parse(response.request().postData()).design.mesh.local_regions[0].stop[0] === 1e12; } catch { return false; }
     }, { timeout: 15000 });
-    await s.fill(stopInput, '1e12');
+    await replaceSelection(stopInput, '1e12');
     const rejection = await (await badPreview).json();
     assert.ok(rejection.checks?.some(c => c.code === 'mesh-local-region' && c.message === 'region must lie inside the mesh domain'));
     await s.waitFor(async () => (await import('/src/runner/store.ts')).meshFreshness() === 'stale');
@@ -141,7 +156,7 @@ try {
     await s.ev((_, m) => m.sim.focusSimSettings('mesh.local_regions[0].stop[0]'), null, { sim: '/src/designer/simSettingsState.ts' });
     await s.waitFor(selector => document.activeElement === document.querySelector(selector), stopInput);
     assert.ok((await page.$eval('[data-local-mesh-editor]', e => e.textContent)).includes(await s.T('localMesh.reportUnavailable')));
-    await s.fill(stopInput, String(previousStop)); await ready(1);
+    await replaceSelection(stopInput, String(previousStop)); await ready(1);
     // A captured manual source is an explicit setup, with the existing current axes and settings.
     await s.click('common.ok', { within: '[aria-labelledby="ss-title"]' }); await s.gone('#ss-title');
     const retained = await regionState();
@@ -179,7 +194,7 @@ try {
     await s.click('header.screen.start', { sel: '.mode-switch button', exact: true }); await s.wait('.home');
     await openDesign(otherId); await ready(); assert.equal(await overlay(), null, 'another document cannot inherit boxes');
     assert.equal(submissions, 0); assert.deepEqual(networkErrors, []);
-    assert.equal(refusals.length, 1); assert.equal(refusals[0].status, 422);
+    assert.deepEqual(refusals, [{ status: 422, cap: 'regionCap', stopX: 1e12 }]);
     const expected = 'console error: Failed to load resource: the server responded with a status of 422 (Unprocessable Content)';
     assert.deepEqual(s.consoleIssues, [expected], 'only the exact intentional out-of-domain preview refusal is allowed');
     results.push({ lang, realPreview: true, noSolver: true, savedRegions: saved.design.mesh.local_regions,
