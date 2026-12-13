@@ -458,6 +458,31 @@ if __name__=='__main__':
 
 Compare the `f_hz` and `q` values between successive meshes and between the two mesh-22 backing counts. Each individual decay must also pass its target, probe, source, stop and independent energy checks.
 
+### Wall reactance at mesh 18
+
+The PEC controls and conducting-sheet cavities used the same mesh, time step and probe positions. For comparison, a wall with bulk surface reactance `X_s` shifts the PEC frequency by `Δf ≈ −X_s ρ/(4πμ₀)` to first order. The bulk column uses the [independently measured surface impedance](#bulk-copper-surface-impedance-at-5-ghz), with `X_s` scaled by `sqrt(f / 5 GHz)` to the PEC frequency.
+
+| Mode | Measured sheet shift (kHz) | Bulk-surface prediction (kHz) | Discrete sheet prediction (kHz) |
+|---|---:|---:|---:|
+| TE101 | −143.716 | −297.205 | −144.257 |
+| TE102 | −101.662 | −209.961 | −101.901 |
+
+The measured shifts are about 48.4% of the bulk-surface prediction. The discrete sheet calculation reproduces both measured shifts within 0.4%. The accepted frequency and Q in the conducting-sheet table describe that wall model. The bulk-copper cavity frequency shift remains open.
+
+To repeat the PEC anchors from `python/` at the recorded Fairbeam revision, run the following with the matching bundled CPU bindings. Compare the resulting `f_hz` values with the mesh-18 conducting-sheet captures above.
+
+```python
+from pathlib import Path
+from tests import rectangular_cavity_fixture as fixture
+
+for mode in (1, 2):
+    folder = Path(f'D:/study/rectangular-sheet/m{mode}-n18-pec')
+    fixture.acquire(folder, 18, mode, 'pec', 1, 230e-9)
+    print(mode, fixture.read(folder)['f_hz'])
+```
+
+For the discrete prediction, select the [openEMS sheet coefficients](https://github.com/thliebig/openEMS/blob/v0.37.0-rc3/FDTD/extensions/cond_sheet_parameter.h) at the 5.5 GHz excitation ceiling with the stated sheet conductivity and thickness. For the uniform sheet stamp, set `θ = π f Δt`. The admittance is `Y = G cos θ + j (2C/Δt) sin θ + Σₖ 1/[Rₖ cos θ + j (2Lₖ/Δt) sin θ]`. Use the imaginary part of `1/Y` in the same frequency-shift formula. The stamp's `G`, `C`, `Rₖ` and `Lₖ` follow the [conducting-sheet operator](https://github.com/thliebig/openEMS/blob/v0.37.0-rc3/FDTD/extensions/operator_ext_conductingsheet.cpp).
+
 ## Bulk-copper surface impedance at 5 GHz
 
 This separate planar control measures the copper input to the rectangular and cylindrical wall formulas. A normally incident wave in air reaches copper with conductivity 58 MS/m. The model uses vacuum permittivity and permeability, a 12-skin-depth copper region and a same-clock 18-skin-depth depth check. The incident side uses a matched air-loss ramp. Electric and staggered magnetic probes measure the copper propagation constant, surface impedance, reflection and transmission.
