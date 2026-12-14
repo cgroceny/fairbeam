@@ -22,6 +22,7 @@ Its results do not change the qualification of any bundled runtime below.
 | 6.4 / 292 | Closed axisymmetric PEC cylindrical TE011 cavity; dielectric-loss frequency and unloaded Q | 4.997385661 GHz / Q=2481.651487 | [PR #83](https://github.com/ismailakdag/fairbeam/pull/83) |
 | 6.4 / 292 | Frequency and unloaded Q of the closed TE011 cavity with dielectric loss and conducting-sheet walls | 4.997388749 GHz / Q=2307.258923 | [Combined-loss reproduction](#combined-loss-reproduction) |
 | 6.4 / 292 | Common-time frequency and unloaded Q of the closed TE011 conducting-sheet cavity | 4.997566633 GHz / Q=29320.294211 | [Conductor-only reproduction](#conductor-only-reproduction) |
+| 6.5 / 297 | Open radiating cylinder on fixed-profile Cartesian meshes, with separate radiation-only and total pole Q and dielectric damping | Lossless 3.311187606 GHz / Q=151.653596, with dielectric loss 3.311173496 GHz / Q=132.856609 | [Cartesian open-cylinder comparison](#cartesian-open-cylinder-comparison) |
 | 6.6 / 302 | Our homogeneous PEC/PMC conductive-TEM circuit dual, mapped shunt L; complex reflection, loaded resonance and Q | Critical coupling: 4.920224440 GHz / Qloaded=310.525508 | [PR #87](https://github.com/ismailakdag/fairbeam/pull/87) |
 
 ## Dielectric-loss resonators
@@ -985,7 +986,7 @@ Earlier -70 dB data fail a mesh-Gamma gate (0.005117706 > 0.005). Common time pr
 
 ## Open cylindrical pole reproduction
 
-Example 6.5 (p. 297) remains outside the [accepted scopes](#accepted-scopes).
+The cylindrical-grid measurements in this section retain the original open-pole diagnostic for Example 6.5 (p. 297). The [Cartesian open-cylinder comparison](#cartesian-open-cylinder-comparison) supplies the separate sampled scope in the [accepted scopes](#accepted-scopes).
 [PR #465](https://github.com/ismailakdag/fairbeam/pull/465) compares the frequency and total decay Q of one open-cylinder pole on sampled grids.
 It pairs the archived Fairbeam measurements from [PR #353](https://github.com/ismailakdag/fairbeam/pull/353) with an independent numerical solution of the outgoing field integral.
 Total Q includes both radiation and dielectric loss.
@@ -1053,6 +1054,43 @@ foreach ($n in 12, 16, 20) {
 }
 ```
 
+## Cartesian open-cylinder comparison
+
+The Cartesian control uses the same 4.13 mm radius, 8.255 mm length and relative permittivity 95. The conductivity is either zero or 0.016644528496575457 S/m. PEC planes at x=0 and y=0 select the azimuthal electric-field symmetry. The other faces use PML_16 and the primary clearance is 30 mm. The two material states share the grid, source, probes and clock. The field runs used Fairbeam with the managed openEMS v0.37.0-beta1+gpu runtime on Windows and four host threads.
+
+All six primary calculations use a 0.205 ps step. The caps are 110 ns with dielectric loss and 140 ns for the radiation-only case. All six reached the native −70 dB stop after source completion. Both azimuthal electric probes passed the signed pole fits in the 10–30, 30–50 and 50–70 ns windows.
+
+| Cartesian mesh | Native cells | Radiation-only f (GHz) / Q | With dielectric loss, f (GHz) / Q | Native stop (ns), lossless / loaded |
+| --- | ---: | ---: | ---: | ---: |
+| n16 | 520,192 | 3.313503527 / 151.691693 | 3.313489251 / 132.915134 | 88.566970 / 77.397545 |
+| n20 | 681,100 | 3.314156743 / 151.645986 | 3.314142826 / 132.871741 | 88.698375 / 76.477710 |
+| n24 | 849,375 | 3.311187606 / 151.653596 | 3.311173496 / 132.856609 | 88.172755 / 77.003330 |
+
+| Comparison | Radiation-only f / Q change (%) | With dielectric loss, f / Q change (%) |
+| --- | ---: | ---: |
+| n16 to n20 | 0.019710 / 0.030141 | 0.019721 / 0.032658 |
+| n20 to n24 | 0.089670 / 0.005018 | 0.089676 / 0.011390 |
+| n16 clearance, 30 to 40 mm at 0.289759641 ps | 0.000030 / 0.004282 | 0.000046 / 0.006503 |
+| n16 clock, 0.289759641 to 0.205 ps | 0.000083 / 0.000167 | 0.000094 / 0.005192 |
+| n20 clock, 0.289759641 to 0.205 ps | 0.000071 / 0.000200 | 0.000036 / 0.017668 |
+
+Both mesh differences meet the 0.2% frequency and 3% Q limits. The controls meet 0.1% and 2%. The second frequency change is larger than the first. The earlier n12-to-n16 comparison at 0.289759641 ps reached 0.2611% in frequency and failed its 0.2% limit. The earlier n24 setup at that clock was refused before field propagation.
+
+A separate 18 × 18 bilinear discretization of the outgoing integral gives 3.311039019 GHz / Q=151.601459 without dielectric loss and 3.311024036 GHz / Q=132.805183 with loss. The respective n24 f and Q differences are 0.004488% / 0.034391% and 0.004514% / 0.038723%. These pass the 0.1% / 2% reference limits for this sampled comparison.
+
+The n24 matched-pair rate difference `pi*f_loaded/Q_loaded - pi*f_lossless/Q_lossless` is 9.704454e6 1/s, 0.06522% below the separately calculated conductivity contribution of 9.710787e6 1/s. The open result uses the two radiation-inclusive poles to isolate the added dielectric decay. Its acceptance is for these sampled resonances and numerical controls.
+
+### Cartesian reproduction
+
+The physical parameters and signed pole reader are in the [dielectric-resonator fixture](../../python/tests/dielectric_resonator_fixture.py). Construct the Cartesian grid from the fixture's radial and axial lines at the requested mesh and clearance with `air_refinement=2` and `pml_refinement=2`, using the radial lines for both x and y. The derivative-Gaussian source is azimuthal and weighted by `J1(j01*r/R)*cos(pi*z/L)` inside the cylinder, where `j01` is the first zero of J0. Sample both azimuthal electric probes at oversampling 4. Place them at the Yee locations nearest the requested radii `0.5*R` and `0.75*R` on x=y, at z=0 and z=L/4, respectively. Keep the native inputs and probe files in fresh directories outside the checkout and run the six material/mesh combinations serially with the settings above.
+
+For a separate read-only integral comparison using the tracked constant-cell formulation, run from the repository root with NumPy and SciPy.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+python docs/benchmarks/pozar-65-open-reference.py --mesh 24
+```
+
 ## Separate radial-PMC calibration for 6.5
 
 [PR #364](https://github.com/ismailakdag/fairbeam/pull/364), associated with Example 6.5 / p. 297, prescribes a radial magnetic wall at R=4.13 mm. This wall excludes radiation and side fringing by construction. The measurements below establish finite mesh/reference agreement for the prescribed wall only.
@@ -1095,7 +1133,7 @@ Fresh acquisitions follow #364's explicit opt-in setup/pilot/full commands, with
 ## Exclusions and deferred work
 
 - The original 5 GHz targets for 6.2 (p. 283) remain open. The boxed frequency error is 1.017947% against a 1% limit. The open geometry gives 4.577298097 GHz at n8. The qualified dielectric Q scopes use their measured pole frequencies. [Full boxed comparison](https://github.com/ismailakdag/fairbeam/pull/81)
-- The [sampled open-pole comparison for 6.5](#open-cylindrical-pole-reproduction) leaves the open resonance and total decay Q outside the accepted scopes.
+- The accepted open-pole scope for 6.5 is the [fixed-profile Cartesian comparison](#cartesian-open-cylinder-comparison).
   The [earlier open cohort](https://github.com/ismailakdag/fairbeam/pull/86) exceeded its 2% Q limit with clearance and PML changes of 4.878555% and 6.610318%.
   The [fixed-thickness PML study](https://github.com/ismailakdag/fairbeam/pull/348) still showed an 8.818181% Q change with clearance.
   In the independent n8 comparison, the [cylindrical PML correction](https://github.com/ismailakdag/fairbeam/pull/353) reduced the Q change for 30 to 40 mm clearance from 4.699046% to 0.070904%. The earlier failed cohort remains excluded.
