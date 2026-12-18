@@ -1,0 +1,235 @@
+diff --git a/FDTD/extensions/experimental_ring_line_geometry.h b/FDTD/extensions/experimental_ring_line_geometry.h
+--- a/FDTD/extensions/experimental_ring_line_geometry.h
++++ b/FDTD/extensions/experimental_ring_line_geometry.h
+@@ -9,6 +9,7 @@
+ #include <string>
+ #include <vector>
+ #include <boost/geometry.hpp>
++#include "orthogonal_volume_holes.h"
+ #include <boost/geometry/geometries/point_xy.hpp>
+ 
+ namespace RingLineGeometryNative
+@@ -32,9 +33,7 @@
+     const int other=1-varying;
+     for (const auto& polygon:polygons)
+     {
+-        if (!polygon.inners().empty())
+-            throw std::runtime_error("V21 inherits the qualified no-hole extrusion contract");
+-        const auto& ring=polygon.outer();
++        VolumeSurfaceNative::eachBoundaryRing(polygon,[&](const auto& ring,bool){
+         for (size_t k=1;k<ring.size();++k)
+         {
+             const auto& a=ring[k-1];const auto& b=ring[k];
+@@ -54,6 +53,7 @@
+                 if (v>low && v<high) events.push_back(v);
+             }
+         }
++        });
+     }
+     std::sort(events.begin(),events.end());
+     events.erase(std::unique(events.begin(),events.end()),events.end());
+diff --git a/FDTD/extensions/operator_ext_mixed_trace.inc b/FDTD/extensions/operator_ext_mixed_trace.inc
+--- a/FDTD/extensions/operator_ext_mixed_trace.inc
++++ b/FDTD/extensions/operator_ext_mixed_trace.inc
+@@ -198,7 +198,8 @@
+ 		auto shape=impureBoundary.find(&component);
+ 		if(shape==impureBoundary.end())
+ 		{
+-			std::vector<std::array<double,4>> invalid;const auto& ring=component.outer();
++			std::vector<std::array<double,4>> invalid;
++			VolumeSurfaceNative::eachBoundaryRing(component,[&](const auto& ring,bool){
+ 			for(size_t k=1;k<ring.size();++k)
+ 			{
+ 				const double x0=VolumeSurfaceNative::bg::get<0>(ring[k-1]),x1=VolumeSurfaceNative::bg::get<0>(ring[k]);
+@@ -208,6 +209,7 @@
+ 				if((!vertical && !horizontal) || (vertical && !onPrimary(a,x0)) || (horizontal && !onPrimary(b,y0)))
+ 					invalid.push_back({{std::min(x0,x1),std::max(x0,x1),std::min(y0,y1),std::max(y0,y1)}});
+ 			}
++			});
+ 			shape=impureBoundary.emplace(&component,std::move(invalid)).first;
+ 		}
+ 		auto bounds=[&](int d)->std::pair<double,double> {
+@@ -284,12 +286,16 @@
+ 			for(int n=0;n<3;++n)for(int m=0;m<3;++m)physical[3*n+m]+=area*m_Op->GetGridDelta()*m_Op->GetGridDelta()*((n==m?1.:0.)-normal[n]*normal[m]);
+ 			++patches;
+ 		};
+-		std::vector<Point> ring;for(const auto& p:polygon.outer())ring.push_back({{VolumeSurfaceNative::bg::get<0>(p),VolumeSurfaceNative::bg::get<1>(p)}});ring=cleanRing(ring);
++		const auto material=VolumeSurfaceNative::materialTriangles(polygon);
+ 		const int a=(solid.axis+1)%3,b=(solid.axis+2)%3;
+ 		const double bottom=std::max(solid.bottom,trace.domainLow(solid.axis)),top=std::min(solid.top,trace.domainHigh(solid.axis));if(!(top>bottom))continue;
+-		if(solid.bottom>=trace.domainLow(solid.axis)-1e-12)horizontal(ring,solid.bottom,solid.axis,partition[a],partition[b],add,-1);
+-		if(solid.top<=trace.domainHigh(solid.axis)+1e-12)horizontal(ring,solid.top,solid.axis,partition[a],partition[b],add,1);
+-		sides(ring,bottom,top,solid.axis,partition[a],partition[b],partition[solid.axis],add);
++		if(solid.bottom>=trace.domainLow(solid.axis)-1e-12)horizontalTriangles(material,solid.bottom,solid.axis,partition[a],partition[b],add,-1);
++		if(solid.top<=trace.domainHigh(solid.axis)+1e-12)horizontalTriangles(material,solid.top,solid.axis,partition[a],partition[b],add,1);
++		VolumeSurfaceNative::eachBoundaryRing(polygon,[&](const auto& ring,bool hole){
++			auto coords=cleanRing(VolumeSurfaceNative::ringCoordinates(ring));
++			if(hole)std::reverse(coords.begin(),coords.end());
++			sides(coords,bottom,top,solid.axis,partition[a],partition[b],partition[solid.axis],add);
++		});
+ 	}
+ 	for(unsigned int j=0;j<currentCells.size();++j)if(cellDump){const auto& c=currentCells[j];cellDump<<j<<","<<c.direction<<","<<c.pos[0]<<","<<c.pos[1]<<","<<c.pos[2]<<","<<c.length<<","<<c.area<<"\n";}
+ 	for(size_t fi=0;fi<facets.size();++fi)
+diff --git a/FDTD/extensions/operator_ext_volume_geometry.inc b/FDTD/extensions/operator_ext_volume_geometry.inc
+--- a/FDTD/extensions/operator_ext_volume_geometry.inc
++++ b/FDTD/extensions/operator_ext_volume_geometry.inc
+@@ -1,6 +1,7 @@
+ /* Geometry adapter for the experimental physical-facet current metric.
+  * Copyright (C) 2026 Fairbeam contributors. GPL-3.0-or-later. */
+ #include "volume_surface_geometry.h"
++#include "orthogonal_volume_holes.h"
+ #include "CSPrimLinPoly.h"
+ #include "CSPrimBox.h"
+ #include "CSTransform.h"
+@@ -65,12 +66,9 @@
+ 			if (solid.polygons.empty()) solid.polygons.push_back(polygon);
+ 			else {MultiPolygon merged;bg::union_(solid.polygons,polygon,merged);solid.polygons.swap(merged);}
+ 		}
+-		for (const Polygon& p:solid.polygons)
++		for (const Polygon& polygon:solid.polygons)
+ 		{
+-			if (!p.inners().empty()) throw std::runtime_error("Oblique SIBC polygon holes require an explicit qualified triangulation; refusing fallback");
+-			std::vector<VolumeSurfaceGeometry::Point> ring;
+-			for (const BGPoint& q:p.outer()) ring.push_back({{bg::get<0>(q),bg::get<1>(q)}});
+-			const auto triangles=VolumeSurfaceGeometry::triangulate(ring);
++			const auto triangles=materialTriangles(polygon);
+ 			solid.triangles.insert(solid.triangles.end(),triangles.begin(),triangles.end());
+ 		}
+ 		out.push_back(solid);
+@@ -178,12 +176,14 @@
+ 		const int a=(solid.axis+1)%3,b=(solid.axis+2)%3;
+ 		for (const Polygon& p:solid.polygons)
+ 		{
+-			std::vector<Point> ring;
+-			for (const BGPoint& q:p.outer()) ring.push_back({{bg::get<0>(q),bg::get<1>(q)}});
+-			ring=cleanRing(ring);
+-			horizontal(ring,solid.bottom,solid.axis,partition[a],partition[b],add);
+-			horizontal(ring,solid.top,solid.axis,partition[a],partition[b],add);
+-			sides(ring,solid.bottom,solid.top,solid.axis,partition[a],partition[b],partition[solid.axis],add);
++			const auto triangles=materialTriangles(p);
++			horizontalTriangles(triangles,solid.bottom,solid.axis,partition[a],partition[b],add,-1);
++			horizontalTriangles(triangles,solid.top,solid.axis,partition[a],partition[b],add,1);
++			eachBoundaryRing(p,[&](const auto& ring,bool hole){
++				auto coords=cleanRing(ringCoordinates(ring));
++				if (hole) std::reverse(coords.begin(),coords.end());
++				sides(coords,solid.bottom,solid.top,solid.axis,partition[a],partition[b],partition[solid.axis],add);
++			});
+ 		}
+ 	}
+ 	const double unit2=op->GetGridDelta()*op->GetGridDelta();
+diff --git a/FDTD/extensions/orthogonal_volume_holes.h b/FDTD/extensions/orthogonal_volume_holes.h
+new file mode 100644
+--- /dev/null
++++ b/FDTD/extensions/orthogonal_volume_holes.h
+@@ -0,0 +1,82 @@
++/* Positive material-cap quadrature for extruded orthogonal polygons with holes.
++ * Copyright (C) 2026 Fairbeam contributors. GPL-3.0-or-later. */
++#ifndef OPENEMS_ORTHOGONAL_VOLUME_HOLES_H
++#define OPENEMS_ORTHOGONAL_VOLUME_HOLES_H
++
++#include "volume_surface_geometry.h"
++#include <boost/geometry.hpp>
++
++namespace VolumeSurfaceNative
++{
++template<class PolygonType, class Visit>
++void eachBoundaryRing(const PolygonType& polygon, Visit visit)
++{
++	visit(polygon.outer(), false);
++	for (const auto& ring : polygon.inners()) visit(ring, true);
++}
++
++template<class Ring>
++std::vector<VolumeSurfaceGeometry::Point> ringCoordinates(const Ring& ring)
++{
++	std::vector<VolumeSurfaceGeometry::Point> points;
++	for (const auto& point : ring)
++		points.push_back({{boost::geometry::get<0>(point),boost::geometry::get<1>(point)}});
++	return points;
++}
++
++template<class PolygonType>
++std::vector<VolumeSurfaceGeometry::Triangle> materialTriangles(const PolygonType& polygon)
++{
++	using namespace VolumeSurfaceGeometry;
++	if (polygon.inners().empty()) return triangulate(ringCoordinates(polygon.outer()));
++
++	// Sweep open slabs between distinct source x coordinates. Each slab is
++	// bounded by real horizontal facets. Intersections with all rings, taken
++	// in parity pairs, give exactly disjoint rectangular material regions.
++	std::vector<double> breaks;
++	std::vector<std::array<double,3>> horizontalEdges;
++	eachBoundaryRing(polygon, [&](const auto& input, bool){
++		std::vector<Point> ring = ringCoordinates(input);
++		for (size_t j=1;j<ring.size();++j)
++		{
++			const Point& a=ring[j-1];const Point& b=ring[j];
++			if (a==b) continue;
++			if (!std::isfinite(a[0]) || !std::isfinite(a[1]) ||
++			    !std::isfinite(b[0]) || !std::isfinite(b[1]) ||
++			    (a[0]!=b[0] && a[1]!=b[1]))
++				throw std::runtime_error("Volume holes require exactly orthogonal finite rings");
++			breaks.push_back(a[0]);
++			if (a[1]==b[1]) horizontalEdges.push_back({{std::min(a[0],b[0]),std::max(a[0],b[0]),a[1]}});
++		}
++	});
++	std::sort(breaks.begin(),breaks.end());
++	breaks.erase(std::unique(breaks.begin(),breaks.end()),breaks.end());
++	std::vector<Triangle> triangles;
++	double covered=0;
++	for (size_t i=1;i<breaks.size();++i)
++	{
++		const double lo=breaks[i-1],hi=breaks[i],center=lo+(hi-lo)/2;
++		if (!(lo<center && center<hi)) throw std::runtime_error("Volume holes have unresolved x intervals");
++		std::vector<double> crossings;
++		for (const auto& edge:horizontalEdges)
++			if (edge[0]<center && center<edge[1]) crossings.push_back(edge[2]);
++		std::sort(crossings.begin(),crossings.end());
++		if (crossings.size()%2) throw std::runtime_error("Open ring in volume hole sweep");
++		for (size_t k=0;k<crossings.size();k+=2)
++		{
++			const double y0=crossings[k],y1=crossings[k+1];
++			if (!(y1>y0)) throw std::runtime_error("Volume holes have coincident edges");
++			const Point a={{lo,y0}},b={{hi,y0}},c={{hi,y1}},d={{lo,y1}};
++			triangles.push_back({{a,b,c}});
++			triangles.push_back({{a,c,d}});
++			covered+=(hi-lo)*(y1-y0);
++		}
++	}
++	const double area=boost::geometry::area(polygon);
++	if (!(area>0) || std::abs(covered-area)>1e-11*area)
++		throw std::runtime_error("Volume hole triangulation did not preserve polygon area");
++	return triangles;
++}
++}
++#endif
++
+diff --git a/FDTD/extensions/volume_surface_geometry.h b/FDTD/extensions/volume_surface_geometry.h
+--- a/FDTD/extensions/volume_surface_geometry.h
++++ b/FDTD/extensions/volume_surface_geometry.h
+@@ -201,9 +201,9 @@
+ };
+ 
+ template<class Callback>
+-void horizontal(const std::vector<Point>& ring,double elevation,int axis,const std::vector<double>& a,const std::vector<double>& b,Callback add,double normalSign=1)
+-{
+-	for (const Triangle& t: triangulate(ring))
++void horizontalTriangles(const std::vector<Triangle>& triangles,double elevation,int axis,const std::vector<double>& a,const std::vector<double>& b,Callback add,double normalSign=1)
++{
++	for (const Triangle& t:triangles)
+ 	{
+ 		double lo[2]={t[0][0],t[0][1]},hi[2]={lo[0],lo[1]};
+ 		for (const Point& p:t) for (int n=0;n<2;++n) {lo[n]=std::min(lo[n],p[n]);hi[n]=std::max(hi[n],p[n]);}
+@@ -222,6 +222,12 @@
+ }
+ 
+ template<class Callback>
++void horizontal(const std::vector<Point>& ring,double elevation,int axis,const std::vector<double>& a,const std::vector<double>& b,Callback add,double normalSign=1)
++{
++	horizontalTriangles(triangulate(ring),elevation,axis,a,b,add,normalSign);
++}
++
++template<class Callback>
+ void sides(const std::vector<Point>& points,double bottom,double top,int axis,const std::vector<double>& a,const std::vector<double>& b,const std::vector<double>& z,Callback add)
+ {
+ 	for (size_t k=0;k<points.size();++k)

@@ -185,5 +185,33 @@
       "base_lf_sha256": "0884d12b7b7265b8f1187064abc4c7378d43df1197f70d65dd1706f6effa6a67",
       "patched_sha256": "10a586fe8c17fc4af1f7646482772111bb6d79fffc09c50c49258ea348c0302d"
     }
+  },
+  "orthogonal_holes": {
+    "patch_sha256": "523a73b4d00f820f329443413068c93bc2d7a2f0bb89b208c7fe987e902569bd",
+    "files": {
+      "FDTD/extensions/experimental_ring_line_geometry.h": {
+        "base_lf_sha256": "36dcbbf93c4eb171fcb4ca7b25fef244419f9a01054260d4499f8bca8df0a148",
+        "patched_sha256": "441045752e40e0d394cb2f9ed2d81ea94d040a81e20b34196c61f045b2c4489e"
+      },
+      "FDTD/extensions/operator_ext_mixed_trace.inc": {
+        "base_lf_sha256": "3be076800fa8cadfcdccc5061427aa2e3cd96f96c5efd611ad0a9a3dad87c3a2",
+        "patched_sha256": "d2294a352a485cf1653ebcaf9898153b34e7878694f81610a8e02126a6e276ad"
+      },
+      "FDTD/extensions/operator_ext_volume_geometry.inc": {
+        "base_lf_sha256": "076a312377117d43add76d9ab4ab97fa3c547affd8923cc5bf6e0373f41eb462",
+        "patched_sha256": "b138f4f7fb9ed90802e846fa986b604d9541fcf52937b5ca429824b0205e5f61"
+      },
+      "FDTD/extensions/orthogonal_volume_holes.h": {
+        "base_lf_sha256": null,
+        "patched_sha256": "4d4b273cc59b3352564029667ccf303f8b6eb691738348b4d2dec834725a677c",
+        "crlf_lines": [
+          81
+        ]
+      },
+      "FDTD/extensions/volume_surface_geometry.h": {
+        "base_lf_sha256": "34f3f9e9c14dd50e14405175511279f257b88eda760bb247abbde9266945c6b1",
+        "patched_sha256": "d714ce32a457671a5ea7af2173e1e84bf56f149bfd09157f0813b0b89502df83"
+      }
+    }
   }
 }

@@ -160,6 +160,13 @@ def _check_setup(log, stats, rows, axis, entries, points, timestep, steps=None):
     expected = (
         rf"(?m)^EXPERIMENTAL_ELECTRIC_CORNER: scaled electric edges={rows}\s*$",
         rf"(?m)^EXPERIMENTAL_MAGNETIC_CORNER: scaled magnetic faces={rows}\s*$",
+    ) if rows is not None else (
+        r"(?m)^EXPERIMENTAL_VOLUME_IMPEDANCE_V16:",
+        r"(?m)^ADE_VOLUME_AVERAGE_V28:",
+    )
+    if rows is None and ("EXPERIMENTAL_ELECTRIC_CORNER:" in log or "EXPERIMENTAL_MAGNETIC_CORNER:" in log):
+        raise RuntimeError("A microstrip aperture cannot use CPW corner metrics")
+    expected += (
         rf"(?m)^EXPERIMENTAL_EXTERIOR_PORT_V1:[^\n]*axis={axis}; edges={entries};",
         rf"(?m)^PORT_REACTION_OBSERVER_V26:[^\n]*frequencies={points};",
         r"(?m)^EXPERIMENTAL_EXTERIOR_MUR_V2:",
@@ -179,16 +186,17 @@ def _check_setup(log, stats, rows, axis, entries, points, timestep, steps=None):
         raise RuntimeError("The conformal curl stability bound requires a smaller timestep")
 
 
-def _response(raw, mode, reference, timestep, steps):
+def _response(raw, mode, reference, timestep, steps, *, prefix=False):
     f, z, keys, u, h = mode
-    meta = json.loads((raw / (_SPECTRA + "_metadata.json")).read_text(encoding="utf-8"))
-    required = {"schema_version": "1.0.0", "read_only": True, "complete_declared_horizon": True,
+    stem = f"exterior_port_v26_prefix_{steps}_spectra" if prefix else _SPECTRA
+    meta = json.loads((raw / (stem + "_metadata.json")).read_text(encoding="utf-8"))
+    required = {"schema_version": "1.0.0", "read_only": True, "complete_declared_horizon": not prefix,
                 "steps": steps, "timestep_s": timestep, "voltage_clock": "(n+1)dt",
                 "current_clock": "(n+1/2)dt", "current_sign": "positive into computational domain",
                 "boundary_operator": "projected-mur-v2"}
     if any(meta.get(k) != val for k, val in required.items()):
         raise RuntimeError("The CPW spectrum has an unexpected clock, sign or run horizon")
-    file = raw / (_SPECTRA + ".csv")
+    file = raw / (stem + ".csv")
     reflection = np.empty(f.size, complex)
     incident = np.empty(f.size, complex)
     with file.open(encoding="ascii") as source:
@@ -228,6 +236,14 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
     setup_only=True this returns the setup statistics. A full field run
     returns PairedCPWResult and records the complex response in the output.
     """
+    return _run_exterior(sim, output, axis=axis, profile=profile, mode_bank=mode_bank,
+                         plans=(electric_plan, magnetic_plan), timestep_s=timestep_s,
+                         steps=steps, native_sha256=native_sha256, reference_ohm=reference_ohm,
+                         threads=threads, echo=echo, setup_only=setup_only)
+
+
+def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, steps,
+                  native_sha256, reference_ohm, threads, echo, setup_only, prefixes=()):
     from .simulation import _capture_output, _NATIVE_RUN_LOCK
 
     if axis not in _DIRECTIONS or sim.ports or sim.nf2ff is not None:
@@ -241,11 +257,13 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
     normal = _DIRECTIONS[axis]
     if sim.boundaries[2 * normal] != -1:
         raise ValueError("Set the declared lower boundary to integer -1 for the native exterior CPW")
-    paths = [Path(p).resolve(strict=True) for p in (profile, electric_plan, magnetic_plan, mode_bank)]
+    paired = plans is not None
+    inputs = (profile, *plans, mode_bank) if paired else (profile, mode_bank)
+    paths = [Path(p).resolve(strict=True) for p in inputs]
     if any(not p.is_file() for p in paths):
         raise ValueError("Supply CPW files for the profile, corner plans, and modal bank")
-    rows = _paired_rows(*paths[1:3], normal)
-    mode = _load_modes(paths[3], normal)
+    rows = _paired_rows(*paths[1:3], normal) if paired else None
+    mode = _load_modes(paths[-1], normal)
     f = mode[0]
     if f.size * len(mode[2]) > 16_000_000:
         raise ValueError("Native CPW observer limit is 16,000,000 frequency-edge pairs")
@@ -258,14 +276,15 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
     output.mkdir(parents=True, exist_ok=False)
     frequencies = output / "frequencies.csv"
     np.savetxt(frequencies, f, comments="", header="frequency_hz", fmt="%.17g")
-    values = {_FEATURE + name: "1" for name in _ENABLED}
+    values = {_FEATURE + name: "1" for name in _ENABLED if paired or name != "PAIRED_FEED"}
     values.update(FAIRBEAM_CONFORMAL_FACE_FLOOR="0.001", FAIRBEAM_EXTERIOR_PORT_AXIS=str(normal),
                   FAIRBEAM_EXTERIOR_PORT_ADMIT_ADE="1", FAIRBEAM_EXTERIOR_PORT_FILE=str(paths[0]),
                   FAIRBEAM_EXTERIOR_PORT_TRACE_STEPS=str(steps),
                   FAIRBEAM_PORT_REACTION_FREQUENCIES_V26=str(frequencies),
-                  FAIRBEAM_PORT_REACTION_PREFIX_STEPS_V26="",
-                  FAIRBEAM_EXPERIMENTAL_ELECTRIC_CORNER_PLAN=str(paths[1]),
-                  FAIRBEAM_EXPERIMENTAL_MAGNETIC_CORNER_PLAN=str(paths[2]))
+                  FAIRBEAM_PORT_REACTION_PREFIX_STEPS_V26=",".join(map(str, prefixes)))
+    if paired:
+        values.update(FAIRBEAM_EXPERIMENTAL_ELECTRIC_CORNER_PLAN=str(paths[1]),
+                      FAIRBEAM_EXPERIMENTAL_MAGNETIC_CORNER_PLAN=str(paths[2]))
 
     def execute(folder):
         log = []
@@ -282,6 +301,9 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
         entries = np.loadtxt(entry_file, delimiter=",", skiprows=1, usecols=(0, 1, 2, 3), ndmin=2)
         if not np.array_equal(entries, mode[2]):
             raise ValueError("Native CPW aperture differs from the modal bank")
+        if not paired:
+            from .usmp import _check_aperture
+            _check_aperture(entry_file, mode, text, timestep_s)
         return stats
 
     # openEMS changes the process working directory and reads the port
@@ -299,7 +321,8 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
         stats = execute("setup" if setup_only else "raw")
         if setup_only:
             return stats
-    s11 = _response(output / "raw", mode, reference_ohm, stats["timestep_s"], steps)
+    # _check_setup verified the rounded text log. The spectrum records the exact clock.
+    s11 = _response(output / "raw", mode, reference_ohm, timestep_s, steps)
     if any(_digest(path) != input_hashes[str(path)] for path in paths):
         raise RuntimeError("A paired CPW input changed during the run")
     np.savetxt(output / "s11.csv", np.column_stack((f, s11.real, s11.imag)), delimiter=",",
@@ -307,5 +330,8 @@ def run_paired_cpw(sim, output, *, axis, profile, electric_plan, magnetic_plan, 
     record = dict(axis=axis, reference_ohm=reference_ohm, steps=steps, timestep_s=timestep_s,
                   native_sha256=digest, input_sha256=input_hashes,
                   spectrum_sha256=_digest(output / "s11.csv"), stats=stats)
-    (output / "paired-cpw.json").write_text(json.dumps(record, indent=2, allow_nan=False), encoding="utf-8")
+    receipt = "paired-cpw.json" if paired else "usmp.json"
+    if not paired:
+        record["prefix_steps"] = list(prefixes)
+    (output / receipt).write_text(json.dumps(record, indent=2, allow_nan=False), encoding="utf-8")
     return PairedCPWResult(f, s11, reference_ohm, stats, digest)

@@ -18,6 +18,50 @@ python scripts/native-cpw/apply.py --source openems-cpw-source --verify
 
 The check prepares the patch in a temporary directory. An applied checkout remains at the base commit, with changes to the files listed in the recipe. Verification checks all 43 hashes, along with the base commit and changed paths. Save the verification output with the build record.
 
+## Optional slotted conductors
+
+For a U-slot microstrip patch or another finite-thickness conductor with an enclosed
+orthogonal slot, start with a separate clean checkout at the same commit. Select
+`--orthogonal-holes` for all three steps. The installer checks the paired CPW source
+in temporary storage first, then applies a second patch to that exact source. It
+verifies all 44 files before writing to the checkout. An existing paired CPW
+checkout can remain in service with its original build.
+
+```powershell
+python scripts/native-cpw/apply.py --source $slotSource --orthogonal-holes --check
+python scripts/native-cpw/apply.py --source $slotSource --orthogonal-holes
+python scripts/native-cpw/apply.py --source $slotSource --orthogonal-holes --verify
+```
+
+Run `python scripts/native-cpw/tests/check_patch_layers.py --source $slotSource`
+to exercise both recipes in disposable local clones with LF and CRLF checkouts.
+The check also tests rejection of modified files and mismatched patch selections.
+
+The volume operator sweeps the material between all boundary rings to integrate
+the caps, uses outward normals on the bottom and top, and reverses the normals
+at the walls of each hole. The mixed trace and line fractions include interior
+rings. Components with holes require finite, axis-aligned edges on all rings.
+Components without holes retain their original triangulation.
+
+Use the same build instructions below with `$cpwSource = $slotSource`, a new
+work directory and `--orthogonal-holes` on the final verification. To test the
+geometry independently, compile the harness from a Visual Studio developer shell
+with the headers from the patched source and the Boost dependency prefix.
+
+```powershell
+cl.exe /nologo /std:c++17 /EHsc /MD /bigobj "/I$slotSource/FDTD/extensions" `
+  "/I$cpwDependencies/include" scripts/native-cpw/tests/orthogonal_holes_harness.cpp `
+  "/Fo$cpwWork/orthogonal-holes.obj" "/Fe$cpwWork/orthogonal-holes.exe"
+if ($LASTEXITCODE) { throw 'Geometry harness compilation failed' }
+& "$cpwWork/orthogonal-holes.exe"
+if ($LASTEXITCODE) { throw 'Geometry harness failed' }
+```
+
+The harness checks analytical areas, first moments, cuts across a U-slot,
+disconnected copper, wall orientation, multiple holes, rejection of a slanted
+hole and unchanged triangulation of a solid triangle. These are geometry checks.
+The paired CPW port below is specific to coplanar launches.
+
 ## Build an isolated prefix
 
 Use an x64 Visual Studio 2022 developer shell with Ninja, CMake and a suitable CUDA toolkit. The reference build used MSVC 14.44 and CUDA 12.8.93 for architecture 120. Match the CUDA architecture to the device for a new build. The [GPU fork build recipe](https://github.com/SeanMollet/openEMS/blob/08e15ff532a7f4cfd1d4e7164ec262f5187bf30e/.github/workflows/packages.yml) documents the compiler, wheels and dependencies. Prepare the following inputs.
@@ -88,3 +132,57 @@ each call. The method writes complex
 Call it once per mesh and geometry. Projects built with the standard planar-port
 API still use that API's port model. This paired CPW path requires a prepared
 single port and does not enable far-field monitors.
+
+## Screened U-slot microstrip patch
+
+Use the separate `--orthogonal-holes` build for the microstrip port. The feed
+starts at the lower y face. Specify the actual launch planes for this geometry.
+All dimensions below are in millimeters. This synthetic example builds a mesh
+without running the solver.
+
+```python
+from fairbeam.usmp import USMP, build_usmp, run_usmp
+
+geometry = USMP(
+    board=(-32., 32., -35., 35.), patch=(-14., 14., -10., 12.),
+    strip_width=3.4, inset_gap=.8, inset_end=-3.,
+    bar=(-.5, .5), arm=(3.8, 4.8, 10.),
+    height=1.524, copper=.035, aperture=(7.052, 6.893),
+    launch_y=(-35., -34.87, -34.74),
+)
+sim = build_usmp(geometry, level=1, f_min=1.8e9, f_max=6.2e9, laminate=3.55)
+print(sim.mesh_report["usmp"])
+```
+
+On this example the first automatic pass places the arm tip and the far patch
+edge in cells of width 0.6000, 0.4000 and 0.2667 mm at levels 0 through 2.
+The second pass limits those cells to 0.2424, 0.1818 and 0.1212 mm. The limit
+is the narrowest opening divided by 1.1 times the requested cell count (3, 4
+or 6). The mesher keeps the aperture planes, grades the free space between
+the cuts and checks both partially filled cells of each opening. The synthetic
+fixture in `python/tests/test_usmp_mesh.py` exercises all three levels.
+These checks concern geometry. Assess time and spatial convergence on the
+complex result for each design.
+
+For a field solution, supply a dispersive laminate model accepted by
+`Simulation.dispersive` and prepare an independent mode bank for each grid.
+The NPZ layout and profile columns are the same as above. Include the free
+transverse entries in native order and exclude the tangential rows fixed by
+the metal. The real drive must match the real part of one frequency slice of
+the bank. The orthogonal microstrip launch uses no CPW corner plans.
+
+```python
+def solve(geometry, laminate_model, output, profile, modes, dll_sha256, dt, steps, setup):
+    sim = build_usmp(geometry, level=1, f_min=1.8e9, f_max=6.2e9,
+                     laminate=laminate_model)
+    return run_usmp(sim, output, profile=profile, mode_bank=modes,
+                    native_sha256=dll_sha256, timestep_s=dt, steps=steps,
+                    reference_ohm=50., setup_only=setup)
+```
+
+Call with `setup=True` first to check the operator, clock and aperture.
+Use a fresh output directory for the field call with the same inputs.
+An optional tuple of up to four increasing interior timestep indices in
+`prefixes` requests extra port spectra. The final complex result is stored
+in `s11.csv` with a `usmp.json` receipt. The standard planar mesher and
+normal desktop simulation path remain unchanged.

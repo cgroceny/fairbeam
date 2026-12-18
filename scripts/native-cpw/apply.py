@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check, apply or verify the paired CPW feed patch on the pinned openEMS GPU source."""
+"""Check, apply or verify the paired CPW and optional slotted metal patches on openEMS."""
 import argparse
 import hashlib
 import json
@@ -53,15 +53,15 @@ def restore_endings(data, recipe):
     return b"\n".join(lines)
 
 
-def check_source(root, recipe, *, verify_only):
+def check_source(root, revision, files, *, verify_only):
     branch = git(root, "rev-parse", "HEAD").decode().strip()
     origin = Path(git(root, "rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve()
-    if origin != root or branch != recipe["source_revision"]:
-        raise ValueError(f"Use the openEMS checkout root at {recipe['source_revision']}")
+    if origin != root or branch != revision:
+        raise ValueError(f"Use the openEMS checkout root at {revision}")
     status = git(root, "-c", "core.quotepath=false", "status", "--porcelain=v1",
                  "--untracked-files=all", "--no-renames", "-z").decode("utf-8").split("\0")
     for entry in filter(None, status):
-        if not verify_only or entry[3:] not in recipe["files"] or entry[:3] not in (" M ", "?? "):
+        if not verify_only or entry[3:] not in files or entry[:3] not in (" M ", "?? "):
             raise ValueError("Use a dedicated openEMS checkout without unrelated or staged changes")
 
 
@@ -88,30 +88,45 @@ def make_patched_payload(original, recipe, patch):
         return patched
 
 
-def verify_hashes(files, recipe):
+def verify_hashes(files, expected_files):
     for path, data in files.items():
-        expected = recipe["files"][path]["patched_sha256"]
+        expected = expected_files[path]["patched_sha256"]
         if data is None or digest(data) != expected:
             raise ValueError(f"Patched source fingerprint differs for {path}")
 
 
-def apply(source, *, check_only=False, verify_only=False):
+def read_patch(name, recipe):
+    patch = normalize((HERE / name).read_bytes())
+    if digest(patch) != recipe["patch_sha256"]:
+        raise ValueError(f"Patch fingerprint differs for {name}")
+    return patch
+
+
+def apply(source, *, check_only=False, verify_only=False, orthogonal_holes=False):
     root = Path(source).resolve(strict=True)
     recipe = json.loads((HERE / "source.json").read_text(encoding="utf-8"))
-    patch = normalize((HERE / "openems-paired-cpw.patch").read_bytes())
-    if digest(patch) != recipe["patch_sha256"]:
-        raise ValueError("Patch fingerprint differs")
-    check_source(root, recipe, verify_only=verify_only)
-    original = snapshot(root, recipe["files"])
+    layers = [(recipe, read_patch("openems-paired-cpw.patch", recipe))]
+    expected = recipe["files"].copy()
+    if orthogonal_holes:
+        holes = recipe["orthogonal_holes"]
+        layers.append((holes, read_patch("openems-orthogonal-holes.patch", holes)))
+        expected.update(holes["files"])
+    check_source(root, recipe["source_revision"], expected, verify_only=verify_only)
+    original = snapshot(root, expected)
     if verify_only:
-        verify_hashes(original, recipe)
+        verify_hashes(original, expected)
         status = "verified"
     else:
-        patched = make_patched_payload(original, recipe, patch)
-        verify_hashes(patched, recipe)
+        # Check each layer against its own inputs and outputs before any source write.
+        patched = original.copy()
+        for layer, patch in layers:
+            inputs = {name: patched[name] for name in layer["files"]}
+            outputs = make_patched_payload(inputs, layer, patch)
+            verify_hashes(outputs, layer["files"])
+            patched.update(outputs)
         status = "checked"
         if not check_only:
-            if original != snapshot(root, recipe["files"]):
+            if original != snapshot(root, expected):
                 raise RuntimeError("openEMS sources changed during patch preparation")
             written = []
             try:
@@ -121,7 +136,7 @@ def apply(source, *, check_only=False, verify_only=False):
                     with path.open("wb" if original[name] is not None else "xb") as file:
                         written.append(name)
                         file.write(data)
-                verify_hashes(snapshot(root, recipe["files"]), recipe)
+                verify_hashes(snapshot(root, expected), expected)
             except (OSError, ValueError):
                 for name in reversed(written):
                     path = root / name
@@ -131,19 +146,25 @@ def apply(source, *, check_only=False, verify_only=False):
                         path.write_bytes(original[name])
                 raise
             status = "applied"
-    return {"status": status, "source_revision": recipe["source_revision"],
-            "patch_sha256": recipe["patch_sha256"], "files_verified": len(recipe["files"])}
+    result = {"status": status, "source_revision": recipe["source_revision"],
+              "patch_sha256": recipe["patch_sha256"], "files_verified": len(expected)}
+    if orthogonal_holes:
+        result["orthogonal_holes_sha256"] = holes["patch_sha256"]
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--orthogonal-holes", action="store_true",
+                        help="include the slotted metal patch on top of the CPW patch")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="prepare and check the patch without writing it")
     mode.add_argument("--verify", action="store_true", help="verify an already patched source tree")
     args = parser.parse_args()
     try:
-        result = apply(args.source, check_only=args.check, verify_only=args.verify)
+        result = apply(args.source, check_only=args.check, verify_only=args.verify,
+                       orthogonal_holes=args.orthogonal_holes)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))
