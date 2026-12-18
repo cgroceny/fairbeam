@@ -1,6 +1,6 @@
 # Chapter 5: qualified transmission-line comparison scopes
 
-This record identifies examples by number and page and reports our own models, equations and measured results. No textbook text, figures, tables, solution steps or PDF excerpts are included. The ideal TEM acquisitions used Fairbeam 0.7.2 and bundled openEMS 0.37.0rc3 on Windows on October 8, 2026 (UTC). The planar line used the managed CUDA runtime described below. Source snapshots, frozen native inputs and raw records remain outside Git.
+This record identifies examples by number and page and reports our own models, equations and measured results. No textbook text, figures, tables, solution steps or PDF excerpts are included. The ideal TEM acquisitions used Fairbeam 0.7.2 and bundled openEMS 0.37.0rc3 on Windows on October 8, 2026 (UTC). The planar line used the managed CUDA runtime described below. The compact and loaded matching fixtures added on December 18, 2026 used Fairbeam-managed openEMS v0.37.0-beta1+gpu on Windows. Source snapshots, frozen native inputs and raw records remain outside Git.
 
 Acceptance requires the declared independent target, both consecutive mesh-change limits, an independent boundary control, complete excitation and a confirmed native energy stop before the timestep limit. Uniform-line controls, reciprocity, power balance and independent probe contours must also pass. Tapers additionally require two successive profile refinements. These are sampled numerical-agreement scopes, not proof of asymptotic error order, arbitrary geometry, PCB performance or complete textbook designs.
 
@@ -8,7 +8,9 @@ Acceptance requires the declared independent target, both consecutive mesh-chang
 
 | Example / page | Our physical model and qualified quantity | Final result | Reproduction source |
 |---|---|---|---|
+| 5.1 / 231 | Compact ideal series-C L match, with one Yee edge per element, PEC return and PML exterior; 400–600 MHz complex input Z, reflection and accepted/load power | At 500 MHz, 100.073281 + j0.026701 Ω. Fine n3 maximum Z error 0.113858%, S11 error 0.000589145. Both mesh pairs, equal-clock enclosure and half-size control pass | [PR #475](https://github.com/ismailakdag/fairbeam/pull/475) |
 | 5.2 / 235 | Straight 50 Ω microstrip calibration from the shunt-stub fixture | At 2 GHz, 50.078542 − j0.018191 Ω. Max complex Z error 0.436299% over 1–3 GHz | [PR #61](https://github.com/ismailakdag/fairbeam/pull/61) and [planar replay](#planar-microstrip-line-calibration) |
+| 5.2 / 235 | Loaded shorted microstrip tee at the fixed 2 GHz design frequency, with 50 Ω reference and an ideal external series RC | Nominal n10 50.797695 + j0.038555 Ω, worst return loss 41.720665 dB. Expanded n10 50.788582 + j0.024266 Ω. Both point mesh pairs and equal-clock enclosure pass | [PR #477](https://github.com/ismailakdag/fairbeam/pull/477) |
 | 5.3 / 238 | Air PEC/PMC TEM series open stub, ideal PMC open end, 50 Ω reference; two-port S and input Z with an explicitly ideal external 100 Ω / 6.366197724 nH termination | At 2 GHz, 50.514608+0.496278j Ω vs 50 Ω; max full-band complex Z error 3.192119% | [PR #62](https://github.com/ismailakdag/fairbeam/pull/62) |
 | 5.5 / 249 | Air PEC/PMC TEM quarter-wave transformer, 50 Ω to 10 Ω, 3 GHz center; S, terminated Z and SWR≤1.5 bandwidth | At 3 GHz, 49.997618-0.412254j Ω vs 50 Ω; fractional bandwidth 29.223007% | [PR #64](https://github.com/ismailakdag/fairbeam/pull/64) |
 | 5.6 / 255 | N=1–5 binomial profiles, 100 Ω to 50 Ω, 10 GHz center; fixed-width positive-scalar-dielectric PEC/PMC TEM realization, exact piecewise-line reference | All five orders meet target, mesh and boundary gates; N3 fractional bandwidth 69.807010% | [PR #65](https://github.com/ismailakdag/fairbeam/pull/65) |
@@ -122,6 +124,55 @@ for a, b, limit in [
     print(a, b, dz, ds)
 ```
 
+## Compact impedance matching and the design-frequency shorted tee
+
+The compact fixture for 5.1 uses the existing circuit reference with one Yee edge for
+each ideal element. Three surrounding-field resolutions retain the same 0.04 mm
+element length. The n1/n2/n3 PML cases, expanded n3 enclosure and 0.02 mm half-size
+control all reach the native −90 dB energy stop after complete excitation. The
+five maximum complex input Z errors are 0.110923%, 0.113552%, 0.113858%, 0.113739%
+and 0.055465%. The n3, expanded n3 and half-size maximum complex S11 errors are
+0.000589145, 0.000588532 and 0.000285634.
+
+| 5.1 independent comparison | Max relative complex ΔZ / % | Max complex ΔS11 |
+| --- | ---: | ---: |
+| n1 → n2 | 0.028530 | 0.000141092 |
+| n2 → n3 | 0.010689 | 0.000052868 |
+| n3 → expanded n3, equal 22.512884 fs step | 0.000493 | 0.000002439 |
+| n1 → half-size n1 | 0.055745 | 0.000288409 |
+
+The target, both mesh, equal-clock boundary, half-size and power criteria pass.
+The linked [single-edge fixture](https://github.com/ismailakdag/fairbeam/pull/475)
+records the intermittent fused CUDA update observed in two exact-input half-size
+attempts and the numerically identical successful replay with
+\`OPENEMS_CUDA_FUSED_STEP=0\`. The runtime observation is tracked in
+[issue #476](https://github.com/ismailakdag/fairbeam/issues/476).
+
+For the independently specified 2 GHz matching point in 5.2, the through and
+shorted-tee geometries use the same transverse strip-edge rule and independent
+two-port excitation columns. The load is the fixture's ideal external series RC.
+All 16 nominal n6/n8/n10 and expanded n10 field columns complete the sources
+and natural −90 dB stops.
+
+| 5.2 mesh and enclosure | Max point relative complex Z error / % | Worst point return loss / dB |
+| --- | ---: | ---: |
+| Nominal n6 | 1.728344 | 41.342679 |
+| Nominal n8 | 1.717958 | 41.393331 |
+| Nominal n10 | 1.654113 | 41.720665 |
+| Expanded n10 | 1.640776 | 41.790482 |
+
+| Independent 2 GHz comparison | Max relative complex ΔZ / % | Max complex ΔS11 |
+| --- | ---: | ---: |
+| n6 → n8 | 0.259090 | 0.001273612 |
+| n8 → n10 | 0.210611 | 0.001036259 |
+| Nominal → expanded n10, equal 45.355910 fs step | 0.037820 | 0.000186069 |
+
+These point checks use the declared 3%/0.02 target, 1%/0.01 mesh and 0.5%/0.005
+enclosure limits. The full-band calibration and measurement quality checks pass.
+The 2 GHz loaded matching scope meets its criteria. The adjacent
+1–3 GHz broadband target retains its separate failed status below.
+See the [two-port shunt-tee fixture](https://github.com/ismailakdag/fairbeam/pull/477).
+
 ## Multisection lines: exact spectra and design limits
 
 Our multisection fixtures use fixed H=0.75 mm, W=2.825477351 mm and positive scalar epsilon_r=(100/Z)² to set each impedance. Each quarter-wave section has its own declared physical length. Binomial results use N=1–5; Chebyshev results use N=1–4. Both cover f/f0=1/3..5/3, with analytic band edges and ripple extrema included explicitly. Each order has its own uniform endpoint controls and both independent excitation columns at n=8/12/16 plus an expanded n12 enclosure. Respectively 120 and 96 native columns completed their sources and exact -90 dB stops.
@@ -166,9 +217,9 @@ Earlier cohorts are retained separately. A 32-slice exponential profile missed t
 
 ## Excluded applications and deferred refinements
 
-- The lumped match in 5.1 (p. 231) remains open. Replaying the finite-source series-C controls at the measured clocks gives a peak complex Z error of 0.502232% at n3. Successive changes are 0.058793% and 0.016199%. The equal-clock n2 PML clearance changes Z by 0.000203%. The n3 run reaches its 77.033 ns cap at −76.24 dB, above the −90 dB stop. The n2 source-shape control also reaches the cap. See [PR #60](https://github.com/ismailakdag/fairbeam/pull/60).
-- The loaded shunt-stub match in 5.2 (p. 235) remains open. Narrowing the n4 load contact reduces the peak complex input impedance error from 22.2967% to 12.2154%. In a separate four-case n4 cohort with matched grids and −90 dB stops, extending the shorted branch by 0.239500 mm reduces the isolated branch admittance error from 3.267059 to 1.961175 mS. The loaded impedance error changes from 12.2194% to 12.4194% against the 3% limit. See [PR #61](https://github.com/ismailakdag/fairbeam/pull/61).
-- The double-stub match in 5.4 (p. 243) remains open. Extending the open ends by half a strip width reduced the peak complex S error from 0.913043 to 0.137941 in the first paired n4 control. In a later equal-grid control, the eigenvalue ratio reduced the through calibration spread from 0.005363 to 0.000007837 on the same spectra. The loaded complex S errors are 0.137558 for the edge-reference geometry and 0.192266 after shortening both open ends, above the 0.05 limit. See [PR #63](https://github.com/ismailakdag/fairbeam/pull/63) and [PR #450](https://github.com/ismailakdag/fairbeam/pull/450).
+- The original distributed-element match in 5.1 (p. 231) remains outside qualification. Replaying the finite-source series-C controls at the measured clocks gives a peak complex Z error of 0.502232% at n3. Successive changes are 0.058793% and 0.016199%. The equal-clock n2 PML clearance changes Z by 0.000203%. The n3 run reaches its 77.033 ns cap at −76.24 dB, above the −90 dB stop. The n2 source-shape control also reaches the cap. A separate fixed-18 fs expanded PEC control reaches its cap at −88.79 dB. The compact single-edge PML scope above has its own geometry and native clocks. See [PR #60](https://github.com/ismailakdag/fairbeam/pull/60) and [PR #475](https://github.com/ismailakdag/fairbeam/pull/475).
+- The full 1–3 GHz loaded shunt-stub match in 5.2 (p. 235) remains outside qualification. Narrowing the n4 load contact reduces the earlier peak complex input impedance error from 22.2967% to 12.2154%. In a separate matched-grid n4 cohort with natural −90 dB stops, extending the shorted branch by 0.239500 mm reduces the isolated branch admittance error from 3.267059 to 1.961175 mS, with loaded Z errors of 12.2194% and 12.4194%. The later calibrated legacy n4 two-port gives 18.363339% maximum complex Z error. Matching transverse strip-edge rules reduces this to 3.902544%. Nominal n6/n8/n10 mesh differences (0.295975%, 0.361360%) and the equal-clock expanded n10 comparison (0.211376%) pass. Nominal and expanded n10 broadband target errors of 3.105620% and 3.110264% still exceed 3%. The extracted local series-equivalent reactance is about −j0.38 Ω at 2 GHz on both fine enclosures, consistent with the finite tee relative to the ideal point-shunt model. The fixed design-frequency scope is recorded separately above. See [PR #61](https://github.com/ismailakdag/fairbeam/pull/61) and [PR #477](https://github.com/ismailakdag/fairbeam/pull/477).
+- The double-stub match in 5.4 (p. 243) remains outside qualification. Extending the original open ends by half a strip width reduced the peak complex S error from 0.913043 to 0.137941 in the first paired n4 control. Eigenvalue-ratio calibration subsequently reduced the through spread from 0.005363 to 0.000007837 on the same spectra. Separately excited local tee networks, cascaded with the measured inverse through, reproduce the full network within 0.009118200 while the original full network differs from the fixed ideal reference by 0.137557641. At a quarter-size cross section, corrected-tip n4/n6 target errors are 0.061085310 and 0.061252183. Their S mesh change is 0.001382220, with all four n6 sources reaching the 60 ns cap. A separately measured edge-only n4 realization yields complex S/Γ target errors 0.020154659/0.031471645, relative complex Z error 4.447980%, and 2 GHz Zin 47.852064 + j0.484475 Ω. All four edge-only n4 sources reach −90 dB naturally. The consecutive mesh and equal-clock enclosure controls for that realization remain open. See [PR #63](https://github.com/ismailakdag/fairbeam/pull/63), [PR #450](https://github.com/ismailakdag/fairbeam/pull/450) and [PR #478](https://github.com/ismailakdag/fairbeam/pull/478).
 - 5.7 and 5.8: strict design-ripple compliance, practical launches, PCB geometry, conductor/dielectric loss and arbitrary Designer measurements are outside the accepted scopes.
 
 ## Reproduction and provenance
@@ -187,5 +238,7 @@ python -m tests.test_chebyshev --compare --out C:/Temp/pozar-c5/chebyshev
 python -m tests.test_taper --study --out C:/Temp/pozar-c5/taper
 python -m tests.test_taper --compare --out C:/Temp/pozar-c5/taper
 ```
+
+The compact 5.1 and loaded-tee 5.2 native commands, including the actual CUDA update settings and scope gates, are in [PR #475](https://github.com/ismailakdag/fairbeam/pull/475) and [PR #477](https://github.com/ismailakdag/fairbeam/pull/477). The separate finite-tee and edge-reference research fixture is in [PR #478](https://github.com/ismailakdag/fairbeam/pull/478).
 
 Use --preflight before acquisition and the linked PR's pure unittest command. Ordinary discovery does not start native acquisition in these added modules. Default studies require the full declared families; --coarse-only produces partial data that cannot qualify convergence. Readers reject missing inputs, stale source identities, incomplete sources, unconfirmed energy stops, over-budget records and failed numerical gates. Original source snapshots, inputs, actual engine/version/thread/grid/step records and raw spectra are retained privately. No gallery model, generated bundle or book file changes.
