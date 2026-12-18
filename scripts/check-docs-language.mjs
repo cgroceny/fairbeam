@@ -26,8 +26,17 @@ try {
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   const page = await browser.newPage();
   const errors = [];
+  const statsUrl = new URL("/api/project-stats", base).href;
+  let staticStatsFallback = false;
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("response", (response) => { if (response.status() >= 400 && response.url().startsWith(base)) errors.push(`${response.status()} ${response.url()}`); });
+  page.on("response", (response) => {
+    // The documented static HTTP server has no deployed statistics API.
+    if (response.url() === statsUrl && response.status() === 404) {
+      staticStatsFallback = true;
+      return;
+    }
+    if (response.status() >= 400 && response.url().startsWith(base)) errors.push(`${response.status()} ${response.url()}`);
+  });
   for (const width of [1440, 390]) {
     await page.setViewport({ width, height: width === 390 ? 844 : 1000, deviceScaleFactor: 1 });
     for (const theme of ["light", "dark"]) {
@@ -74,7 +83,7 @@ try {
     for (const lang of ["en", "tr"]) {
       await page.goto(`${base}/features.html`, { waitUntil: "networkidle0" });
       await page.evaluate(lang => window.fairbeamSiteLanguage.setLanguage(lang), lang);
-      for (const path of ["validation.html", "benchmarks.html", "linux.html#tested-configuration-and-limits"]) {
+      for (const path of ["validation.html", "benchmarks.html", "linux.html#try-the-linux-preview"]) {
         assert.ok(await page.$(`a[href="docs/${path}"]`), `features ${lang}: evidence link ${path}`);
       }
       const values = await page.$eval(".table-block table", node => node.textContent);
@@ -89,9 +98,26 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `roadmap ${lang}: fits ${width}`);
     }
   }
-  await page.goto(base, { waitUntil: "networkidle0" });
-  assert.ok(await page.$('#download a[href="docs/linux.html"]'));
-  assert.ok(await page.$('#download a[href="docs/from-source.html"]'));
+  const homeResponse = await page.goto(base, { waitUntil: "networkidle0" });
+  if (staticStatsFallback) {
+    assert.ok(homeResponse);
+    // The expected missing API must retain the dated counts from the served HTML.
+    const snapshots = await page.evaluate((html) => {
+      const snapshot = (doc) => ({
+        date: doc.querySelector("#project-counts time")?.dateTime,
+        values: [...doc.querySelectorAll("[data-count]")].map((field) => [field.dataset.count, field.textContent.trim()]),
+      });
+      return {
+        original: snapshot(new DOMParser().parseFromString(html, "text/html")),
+        current: snapshot(document),
+      };
+    }, await homeResponse.text());
+    assert.ok(snapshots.original.date && snapshots.original.values.length > 0);
+    assert.deepEqual(snapshots.current, snapshots.original);
+  }
+  assert.ok(await page.$('#download .linux-preview a[href="docs/linux.html"]'));
+  assert.ok(await page.$('#download .linux-preview a[href$=".AppImage"]'));
+  assert.ok(await page.$('#download .linux-preview a[href$="/SHA256SUMS.txt"]'));
   await page.evaluate(() => window.fairbeamSiteLanguage.setLanguage("en"));
 
   await page.goto(`${base}/docs/#get-started`, { waitUntil: "networkidle0" });
