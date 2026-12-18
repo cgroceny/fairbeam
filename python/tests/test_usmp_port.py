@@ -33,7 +33,7 @@ class USMPPortTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "USMP model"):
             run_usmp(Simulation(2e9, 6e9), self.out, **self.params)
         sim = model()
-        for times in ((-1,), (0,), (10,), (4, 3), (3, 3), (3.4,)):
+        for times in ((-1,), (0,), (10,), (4, 3), (3, 3), (3.4,), (1, 2, 3, 4, 5)):
             with self.subTest(times=times), self.assertRaisesRegex(ValueError, "Prefix"):
                 run_usmp(sim, self.out, prefixes=times, **self.params)
         with self.assertRaisesRegex(ValueError, "stability"):

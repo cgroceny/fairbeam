@@ -1,9 +1,9 @@
-"""Opt-in exterior CPW port with reciprocal electric and magnetic corner metrics.
+"""Exterior boundary shared by paired CPW and screened microstrip ports.
 
 The mesh, finite-thickness conductors, launch profile and broadband modal bank
 are supplied by the caller. The native backend checks each metric against the
 assembled grid. All coordinates are native Yee-grid indices. This supports a
-single lower-face CPW launch and reports its complex one-port response.
+single lower-face launch and reports its complex one-port response.
 """
 from contextlib import contextmanager
 import ctypes
@@ -39,12 +39,16 @@ _NATIVE_AUDITS = ("FAIRBEAM_CONFORMAL_METRICS_PATH", "FAIRBEAM_CONSTITUTIVE_OPER
 
 
 @dataclass(frozen=True)
-class PairedCPWResult:
+class ExteriorPortResult:
     frequency_hz: np.ndarray
     s11: np.ndarray
     reference_ohm: float
     stats: dict
     native_sha256: str
+
+
+# Preserve the public CPW result type for existing callers.
+PairedCPWResult = ExteriorPortResult
 
 
 def _digest(path):
@@ -55,9 +59,9 @@ def _digest(path):
     return h.hexdigest()
 
 
-def _native_digest(expected):
+def _native_digest(expected, *, holes=False):
     if sys.platform != "win32":
-        raise RuntimeError("The paired CPW backend requires the patched Windows CUDA openEMS runtime")
+        raise RuntimeError("The exterior port backend requires the patched Windows CUDA openEMS runtime")
     if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
         raise ValueError("native_sha256 must identify the patched openEMS.dll")
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -74,12 +78,14 @@ def _native_digest(expected):
         raise RuntimeError("The loaded openEMS library could not be identified")
     path = Path(buffer.value)
     if _digest(path) != expected:
-        raise RuntimeError("Loaded openEMS.dll differs from the declared CPW runtime")
+        raise RuntimeError("Loaded openEMS.dll differs from the declared exterior port runtime")
     binary = path.read_bytes()
     required = ("PAIRED_FEED", "ELECTRIC_CORNER_PLAN", "MAGNETIC_CORNER_PLAN", "EXTERIOR_MUR_V2",
                 "PORT_REACTION_OBSERVER_V26")
     if any((_FEATURE + name).encode("ascii") not in binary for name in required):
         raise RuntimeError("The selected openEMS library lacks the paired CPW backend")
+    if holes and b"Volume holes require exactly orthogonal finite rings" not in binary:
+        raise RuntimeError("The USMP port requires the orthogonal-hole build of openEMS.dll")
     return expected
 
 
@@ -120,22 +126,22 @@ def _load_modes(file, axis):
     z = mode["power_current_ohm"]
     if (f.ndim != 1 or not 1 <= f.size <= 401 or np.iscomplexobj(f) or not np.isfinite(f).all()
             or f[0] <= 0 or np.any(np.diff(f) <= 0)):
-        raise ValueError("Supply 1–401 positive and strictly increasing CPW modal frequencies")
+        raise ValueError("Supply 1–401 positive and strictly increasing exterior modal frequencies")
     if z.shape != f.shape or np.iscomplexobj(z) or not np.all(np.isfinite(z) & (z > 0)):
-        raise ValueError("CPW modal impedances must be positive and real")
+        raise ValueError("exterior modal impedances must be positive and real")
     columns = [np.asarray(mode[name]) for name in _MODE_KEYS[4:]]
     if any(c.ndim != 1 or c.size != columns[0].size or c.dtype.kind not in "iu" or np.any(c < 0)
            for c in columns):
-        raise ValueError("CPW mode entries must have equally sized integer coordinate vectors")
+        raise ValueError("Exterior mode entries must have equally sized integer coordinate vectors")
     keys = np.column_stack(columns)
     if (not len(keys) or not np.all(np.isin(keys[:, 0], list({0, 1, 2} - {axis})))
             or np.any(keys[:, 1 + axis]) or len(np.unique(keys, axis=0)) != len(keys)):
-        raise ValueError("CPW modes require unique transverse entries on the lower face")
+        raise ValueError("Exterior modes require unique transverse entries on the lower face")
     u, h = mode["u"], mode["h"]
     if any(v.shape != (f.size, len(keys)) or not np.isfinite(v).all() for v in (u, h)):
-        raise ValueError("CPW modes must give finite electric and magnetic weights for every entry")
+        raise ValueError("Exterior modes must give finite electric and magnetic weights for every entry")
     if np.any(np.real(np.einsum("fi,fi->f", u, h.conj())) <= 0):
-        raise ValueError("CPW modes must carry positive forward power")
+        raise ValueError("Exterior modes must carry positive forward power")
     return f, z, keys, u, h
 
 
@@ -176,11 +182,12 @@ def _check_setup(log, stats, rows, axis, entries, points, timestep, steps=None):
     if steps is not None:
         expected += (r"(?m)^EXTERIOR_PORT_V1_CUDA:", r"(?m)^EXTERIOR_MUR_V2_CUDA:")
     if stats.get("engine") != "gpu" or any(re.search(pattern, log) is None for pattern in expected):
-        raise RuntimeError("The native solver did not assemble the declared CUDA CPW port")
+        kind = "CPW" if rows is not None else "microstrip"
+        raise RuntimeError(f"The native solver did not assemble the declared CUDA {kind} port")
     if stats.get("timesteps") not in ((steps,) if steps is not None else (None, 0)):
-        raise RuntimeError("The native CPW step count differs from the declared horizon")
+        raise RuntimeError("The native port step count differs from the declared horizon")
     if not math.isclose(stats.get("timestep_s", 0), timestep, rel_tol=1e-12):
-        raise RuntimeError("The native CPW clock differs from the declared timestep")
+        raise RuntimeError("The native port clock differs from the declared timestep")
     bound = re.search(r"gershgorin_dt2_bound=([0-9.eE+-]+)", log)
     if not bound or not 0 < float(bound[1]) <= 1.8**2:
         raise RuntimeError("The conformal curl stability bound requires a smaller timestep")
@@ -195,19 +202,19 @@ def _response(raw, mode, reference, timestep, steps, *, prefix=False):
                 "current_clock": "(n+1/2)dt", "current_sign": "positive into computational domain",
                 "boundary_operator": "projected-mur-v2"}
     if any(meta.get(k) != val for k, val in required.items()):
-        raise RuntimeError("The CPW spectrum has an unexpected clock, sign or run horizon")
+        raise RuntimeError("The port spectrum has an unexpected clock, sign or run horizon")
     file = raw / (stem + ".csv")
     reflection = np.empty(f.size, complex)
     incident = np.empty(f.size, complex)
     with file.open(encoding="ascii") as source:
         if source.readline().strip() != "frequency_hz,direction,i,j,k,voltage_re,voltage_im,current_re,current_im":
-            raise ValueError("Unexpected CPW spectrum columns")
+            raise ValueError("Unexpected port spectrum columns")
         # Read one frequency at a time. A fine mesh can produce a gigabyte-scale CSV.
         for index, frequency in enumerate(f):
             block = np.loadtxt(source, delimiter=",", max_rows=len(keys), ndmin=2)
             if (block.shape != (len(keys), 9) or not np.isfinite(block).all()
                     or not np.all(block[:, 0] == frequency) or not np.array_equal(block[:, 1:5], keys)):
-                raise ValueError("CPW spectrum and modal bank have different grids or entry ordering")
+                raise ValueError("Port spectrum and modal bank have different grids or entry ordering")
             # Lorentz reaction is bilinear. The CSV already carries the two staggered clocks.
             v = np.dot(block[:, 5] + 1j * block[:, 6], h[index])
             i = np.dot(block[:, 7] + 1j * block[:, 8], u[index])
@@ -217,11 +224,11 @@ def _response(raw, mode, reference, timestep, steps, *, prefix=False):
                 raise ValueError("Incident response at the requested reference impedance is unresolved")
             reflection[index] = (z[index] * v - reference * i) / total
         if any(line.strip() for line in source):
-            raise ValueError("Unexpected extra samples in the CPW spectrum")
-    if np.max(abs(incident)) == 0 or np.min(abs(incident)) <= 1e-6 * np.max(abs(incident)):
-        raise ValueError("Incident CPW mode is unresolved on the specified frequency grid")
+            raise ValueError("Unexpected extra samples in the port spectrum")
+    if not np.isfinite(incident).all() or np.max(abs(incident)) == 0 or np.min(abs(incident)) <= 1e-6 * np.max(abs(incident)):
+        raise ValueError("Incident port mode is unresolved on the specified frequency grid")
     if not np.isfinite(reflection).all() or np.max(abs(reflection)) > 1.001:
-        raise ValueError("The CPW response failed its one-port passivity check")
+        raise ValueError("The port response failed its one-port passivity check")
     return reflection
 
 
@@ -247,7 +254,7 @@ def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, s
     from .simulation import _capture_output, _NATIVE_RUN_LOCK
 
     if axis not in _DIRECTIONS or sim.ports or sim.nf2ff is not None:
-        raise ValueError("Paired CPW requires one lower Cartesian launch face and no other port or NF2FF")
+        raise ValueError("An exterior port requires one lower Cartesian launch face and no other port or NF2FF")
     if not math.isfinite(timestep_s) or timestep_s <= 0:
         raise ValueError("timestep_s must be positive and finite")
     if type(steps) is not int or not 1 <= steps <= 10_000_000:
@@ -256,20 +263,20 @@ def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, s
         raise ValueError("reference_ohm must be positive and finite")
     normal = _DIRECTIONS[axis]
     if sim.boundaries[2 * normal] != -1:
-        raise ValueError("Set the declared lower boundary to integer -1 for the native exterior CPW")
+        raise ValueError("Set the declared lower boundary to integer -1 for the native exterior port")
     paired = plans is not None
     inputs = (profile, *plans, mode_bank) if paired else (profile, mode_bank)
     paths = [Path(p).resolve(strict=True) for p in inputs]
     if any(not p.is_file() for p in paths):
-        raise ValueError("Supply CPW files for the profile, corner plans, and modal bank")
+        raise ValueError("Supply regular files for the exterior port inputs")
     rows = _paired_rows(*paths[1:3], normal) if paired else None
     mode = _load_modes(paths[-1], normal)
     f = mode[0]
     if f.size * len(mode[2]) > 16_000_000:
-        raise ValueError("Native CPW observer limit is 16,000,000 frequency-edge pairs")
+        raise ValueError("Native port observer limit is 16,000,000 frequency-edge pairs")
     if f[-1] * timestep_s >= .5 or not (sim.f_min <= f[0] <= f[-1] <= sim.f_max):
-        raise ValueError("CPW mode frequencies must be inside the design band and below Nyquist")
-    digest = _native_digest(native_sha256)
+        raise ValueError("Port mode frequencies must be inside the design band and below Nyquist")
+    digest = _native_digest(native_sha256, holes=not paired)
     input_hashes = {str(path): _digest(path) for path in paths}
 
     output = Path(output).resolve()
@@ -300,7 +307,7 @@ def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, s
         entry_file = output / folder / "exterior_port_v26_entries.csv"
         entries = np.loadtxt(entry_file, delimiter=",", skiprows=1, usecols=(0, 1, 2, 3), ndmin=2)
         if not np.array_equal(entries, mode[2]):
-            raise ValueError("Native CPW aperture differs from the modal bank")
+            raise ValueError("Native exterior aperture differs from the modal bank")
         if not paired:
             from .usmp import _check_aperture
             _check_aperture(entry_file, mode, text, timestep_s)
@@ -309,9 +316,9 @@ def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, s
     # openEMS changes the process working directory and reads the port
     # configuration during native setup. Each native Run assembles its own operator.
     with _NATIVE_RUN_LOCK, _port_environment(values):
-        if getattr(sim, "_paired_cpw_used", False) or sim.sim_path is not None:
-            raise RuntimeError("Build a fresh Simulation for each paired CPW run or setup")
-        sim._paired_cpw_used = True
+        if getattr(sim, "_exterior_port_used", False) or sim.sim_path is not None:
+            raise RuntimeError("Build a fresh Simulation for each exterior port run or setup")
+        sim._exterior_port_used = True
         # The verified field run is explicit and fixed-horizon.
         sim.fdtd.SetTimeStep(timestep_s)
         sim.fdtd.SetNumberOfTimeSteps(steps)
@@ -319,12 +326,12 @@ def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, s
         sim.max_timesteps = steps
         sim.end_criteria_db = -math.inf
         stats = execute("setup" if setup_only else "raw")
+        if any(_digest(path) != input_hashes[str(path)] for path in paths):
+            raise RuntimeError("An exterior port input changed during the run")
         if setup_only:
             return stats
     # _check_setup verified the rounded text log. The spectrum records the exact clock.
     s11 = _response(output / "raw", mode, reference_ohm, timestep_s, steps)
-    if any(_digest(path) != input_hashes[str(path)] for path in paths):
-        raise RuntimeError("A paired CPW input changed during the run")
     np.savetxt(output / "s11.csv", np.column_stack((f, s11.real, s11.imag)), delimiter=",",
                comments="", header="frequency_hz,s11_re,s11_im", fmt="%.17g")
     record = dict(axis=axis, reference_ohm=reference_ohm, steps=steps, timestep_s=timestep_s,
@@ -334,4 +341,4 @@ def _run_exterior(sim, output, *, axis, profile, plans, mode_bank, timestep_s, s
     if not paired:
         record["prefix_steps"] = list(prefixes)
     (output / receipt).write_text(json.dumps(record, indent=2, allow_nan=False), encoding="utf-8")
-    return PairedCPWResult(f, s11, reference_ohm, stats, digest)
+    return ExteriorPortResult(f, s11, reference_ohm, stats, digest)

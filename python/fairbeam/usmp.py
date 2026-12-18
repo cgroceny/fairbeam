@@ -5,6 +5,7 @@ This module does not change the generic mesher or supply a default port mode.
 """
 from dataclasses import dataclass
 from numbers import Real
+import re
 
 import numpy as np
 
@@ -154,8 +155,8 @@ def _mesh(sim, geom, level, pad):
     original = generate(step)
     outer_grid = generate(cap)
     x = _splice(original[0], outer_grid[0], -width, width)
-    for sign in (1, -1):
-        x = sign * _inset(sign*x[::sign], feed, feed+geom.inset_gap, inner, cap, step)[::sign]
+    x = _inset(x, feed, feed+geom.inset_gap, inner, cap, step)
+    x = -_inset(-x[::-1], feed, feed+geom.inset_gap, inner, cap, step)[::-1]
     y = _splice(original[1], outer_grid[1], low, high)
     y = y[y >= ymin - 1e-10]
     y[0] = ymin
@@ -246,17 +247,17 @@ def build_usmp(geom: USMP, *, level: int, f_min: float, f_max: float, laminate,
 
 
 def _check_aperture(entry_file, mode, log, timestep):
-    import re
     bound = re.search(r"recommended_timestep_s=([0-9.eE+-]+)", log)
     if not bound or not timestep <= .8 * float(bound[1]):
         raise RuntimeError("Reduce the timestep for the USMP volume operator")
     entries = np.genfromtxt(entry_file, names=True, delimiter=",", ndmin=1)
-    if (not np.all(entries["electric_mass"] > 0) or not np.all(entries["open_fraction"] == 1.)):
+    if (not np.isfinite(entries["electric_mass"]).all() or not np.all(entries["electric_mass"] > 0)
+            or not np.all(entries["open_fraction"] == 1.)):
         raise ValueError("USMP requires a positive-mass aperture with full free traces")
     _, _, _, u, h = mode
-    matches = (np.isclose(u.real, entries["mode_u"], rtol=0, atol=1e-14)
-               & np.isclose(h.real, entries["mode_h"], rtol=0, atol=1e-14))
-    if not np.any(np.all(matches, axis=1)):
+    if not any(np.allclose(e.real, entries["mode_u"], rtol=0, atol=1e-14)
+               and np.allclose(m.real, entries["mode_h"], rtol=0, atol=1e-14)
+               for e, m in zip(u, h)):
         raise ValueError("USMP drive does not match a calibrated aperture mode")
 
 
@@ -272,11 +273,15 @@ def run_usmp(sim, output, *, profile, mode_bank, timestep_s, steps, native_sha25
     if "usmp" not in getattr(sim, "mesh_report", {}):
         raise ValueError("Build a fresh USMP model before supplying its excitation")
     prefixes = tuple(prefixes)
-    if (any(type(n) is not int or not 0 < n < steps for n in prefixes)
+    if (len(prefixes) > 4 or any(type(n) is not int or not 0 < n < steps for n in prefixes)
             or tuple(sorted(set(prefixes))) != prefixes):
         raise ValueError("Prefix lengths must be increasing interior timestep indices")
     if not 0 < timestep_s <= sim.cfl_timestep():
         raise ValueError("USMP timestep exceeds the grid stability limit")
+    for model in sim.dispersions.values():
+        for pole in model.eps_poles:
+            if max(timestep_s * 2 * np.pi * pole.f_pole, timestep_s / pole.tau) > .1:
+                raise ValueError("Reduce the USMP timestep to resolve the dielectric poles")
     return _run_exterior(sim, output, axis="y", profile=profile, plans=None, mode_bank=mode_bank,
                          timestep_s=timestep_s, steps=steps, native_sha256=native_sha256,
                          reference_ohm=reference_ohm, threads=threads, echo=echo,
