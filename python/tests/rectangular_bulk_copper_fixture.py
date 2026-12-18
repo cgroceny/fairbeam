@@ -173,18 +173,19 @@ def measure(path):
     settings = Settings(**plan["settings"])
     raw = path / "raw"
     native = np.loadtxt(raw / "openEMS_stats.txt", comments="%")
+    elapsed = float(native[3])
     run = report["run"]
     if (native[0] != math.prod(plan["grid"]) or run["grid"] != plan["grid"]
             or not math.isclose(native[1], settings.timestep, rel_tol=1e-10)
             or not 0 < native[2] == run["timesteps"] <= plan["steps"]
-            or not math.isclose(native[3], native[2] * native[1], rel_tol=5e-6)
+            or not math.isclose(elapsed, native[2] * native[1], rel_tol=5e-6)
             or run["threads"] != cavity.THREADS):
         raise ValueError("The native size or timing differs from the prepared model")
     end_db = run.get("final_energy_db", run.get("final_energy_bound_db", 0.))
     natural = bool(run["converged"] and native[2] < plan["steps"] and end_db <= cavity.END_DB)
     windows = cavity.WINDOWS
-    if settings.walls == "bulk" and native[3] >= 1.1e-6:
-        starts = (.32e-6, .46 * native[3], .84 * native[3])
+    if settings.walls == "bulk" and elapsed >= 1.1e-6:
+        starts = (.32e-6, .46 * elapsed, .84 * elapsed)
         windows += tuple((start, start + .16e-6) for start in starts)
     fits = []
     left, right = [np.loadtxt(raw / f"u{index}", comments="%", ndmin=2) for index in range(2)]
@@ -204,7 +205,7 @@ def measure(path):
     if settings.walls == "bulk" and all(pole["q"] is not None for pole in early_fits):
         q = float(np.mean([pole["q"] for pole in early_fits]))
         energy = measure_energy(path, run, native[1], frequency, q, natural)
-    return plan, dict(frequency_hz=frequency, q=q, elapsed_field_s=float(native[3]),
+    return plan, dict(frequency_hz=frequency, q=q, elapsed_field_s=elapsed,
                       solver_wall_s=float(native[4]), natural_stop=natural, final_energy_db=end_db,
                       native_cells=int(native[0]), pole_fits=fits, energy=energy)
 

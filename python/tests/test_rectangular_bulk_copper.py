@@ -1,9 +1,11 @@
 """Fast checks for the opt-in cavity wall fixture. No native field stepping."""
 
 from dataclasses import replace
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 import numpy as np
@@ -81,3 +83,30 @@ class NativeEnergy(unittest.TestCase):
             run["energy_trace"][0]["timestep"] += 1
             with self.assertRaisesRegex(ValueError, "disagree"):
                 fixture.measure_energy(path, run, dt, frequency, q, natural=False)
+
+    def test_long_window_record_is_json_serializable(self):
+        settings = fixture.Settings(1, "bulk", duration_ns=1500.)
+        elapsed = 1.2e-6
+        steps = round(elapsed / settings.timestep)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "copper"
+            _, plan = fixture.write_input(settings, path)
+            raw = path / "raw"
+            raw.mkdir()
+            np.savetxt(raw / "openEMS_stats.txt", [np.prod(plan["grid"]), settings.timestep, steps, elapsed, 4.])
+            times = np.linspace(0., elapsed, 1201)
+            for probe in ("u0", "u1"):
+                np.savetxt(raw / probe, np.column_stack((times, np.ones_like(times))))
+            (path / "native.log").write_text("synthetic run", encoding="utf-8")
+            (raw / "openEMS_run_stats.txt").write_text("", encoding="utf-8")
+            run = dict(grid=plan["grid"], timesteps=steps, threads=fixture.cavity.THREADS,
+                       converged=True, final_energy_bound_db=fixture.cavity.END_DB)
+            hashes = {name: fixture.cavity.sha(path / name) for name in fixture.RUN_FILES}
+            fixture.cavity.save(path / "run.json", dict(run=run, sha256=hashes,
+                                                       plan_sha256=fixture.cavity.sha(path / "plan.json")))
+            with patch.object(fixture, "damped_pole", return_value=dict(f_hz=5e9, q=8400.)), \
+                    patch.object(fixture, "measure_energy", return_value=None):
+                _, measurement = fixture.measure(path)
+            restored = json.loads(json.dumps(measurement, allow_nan=False))
+            self.assertTrue(restored["natural_stop"])
+            self.assertEqual([pole["early"] for pole in restored["pole_fits"]], [True] * 6 + [False] * 6)
